@@ -709,8 +709,7 @@ fn parse_arguments_helper(args_without_binary: Args) -> ArgumentParsingResult {
     // Luzzu first (see desktop/permissions.rs).
     // Only when GStreamer's webrtc plugin is there: without it, any page that makes a
     // video-call object (TikTok, many sites) would crash the engine.
-    preferences.dom_webrtc_enabled = std::env::var_os("GST_PLUGIN_PATH")
-        .is_some_and(|p| PathBuf::from(p).join("gstwebrtc.dll").exists());
+    preferences.dom_webrtc_enabled = crate::desktop::luzzu::has_webrtc();
     // Luzzu: the user's own proxy / VPN (Settings). Applies from start-up.
     if let Some(proxy) = crate::desktop::luzzu::Settings::load().active_proxy() {
         preferences.network_http_proxy_uri = proxy.clone();

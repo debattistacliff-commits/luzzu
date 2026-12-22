@@ -90,7 +90,7 @@ fn load_list() {
         return;
     }
     std::thread::spawn(move || {
-        let mut cmd = std::process::Command::new("curl.exe");
+        let mut cmd = std::process::Command::new("curl");
         cmd.args(["-s", "-L", "-m", "120", LIST_URL]);
         #[cfg(windows)]
         {

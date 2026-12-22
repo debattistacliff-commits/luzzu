@@ -116,7 +116,7 @@ pub fn start(url: String, from: Option<String>) {
         let part = dir.join(format!(".luzzu-{stamp}.part"));
         let head = std::env::temp_dir().join(format!("luzzu-dl-{stamp}.txt"));
         let mut cmd = Command::new("curl");
-        cmd.args(["-s", "-L", "-f", "--max-time", "7200", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Luzzu"]);
+        cmd.args(["-s", "-L", "-f", "--max-time", "7200", "-A", USER_AGENT]);
         if let Some(r) = &from {
             cmd.args(["-e", r]);
         }
@@ -193,7 +193,7 @@ pub fn start(url: String, from: Option<String>) {
             let n = final_name.clone();
             set(i, |it| {
                 it.status = if gone {
-                    Status::Danger(format!("Windows Defender found a virus in {n} and removed it."))
+                    Status::Danger(format!("{SCANNER} found a virus in {n} and removed it."))
                 } else {
                     Status::Failed(format!("Could not save it in Downloads ({why}).", why = why.clone()))
                 }
@@ -212,7 +212,20 @@ pub fn start(url: String, from: Option<String>) {
     });
 }
 
+/// The virus scanner used on this system.
+const SCANNER: &str = if cfg!(windows) { "Windows Defender" } else { "ClamAV" };
+
+const USER_AGENT: &str = if cfg!(windows) {
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Luzzu"
+} else {
+    "Mozilla/5.0 (X11; Linux x86_64) Luzzu"
+};
+
+#[cfg(not(windows))]
+fn mark_from_internet(_path: &Path, _url: &str, _from: Option<&str>) {}
+
 /// Windows' "this came from the internet" mark (Mark of the Web).
+#[cfg(windows)]
 fn mark_from_internet(path: &Path, url: &str, from: Option<&str>) {
     let mut s = String::from("[ZoneTransfer]\r\nZoneId=3\r\n");
     if let Some(r) = from {
@@ -299,7 +312,7 @@ pub fn check(path: &Path) -> Status {
         Some(true) => {
             let gone = !path.exists();
             return Status::Danger(format!(
-                "Windows Defender found a virus in {name}.{}",
+                "{SCANNER} found a virus in {name}.{}",
                 if gone { " It was removed." } else { " Delete it, do not open it." }
             ));
         },
@@ -310,10 +323,15 @@ pub fn check(path: &Path) -> Status {
                 Status::Warning(format!("{name}: no virus found. {}", notes.join(" ")))
             }
         },
-        None => Status::Warning(format!("{name}: saved, but Windows Defender could not check it. {}", notes.join(" "))),
+        // Many Linux systems have no virus scanner: say so, without an alarm when nothing looks odd.
+        None if cfg!(not(windows)) && notes.is_empty() => {
+            Status::Safe(format!("{name}: saved. Not virus checked (install ClamAV for that)."))
+        },
+        None => Status::Warning(format!("{name}: saved, but {SCANNER} could not check it. {}", notes.join(" "))),
     }
 }
 
+#[cfg(windows)]
 fn find_defender() -> Option<PathBuf> {
     let base = Path::new(r"C:\ProgramData\Microsoft\Windows Defender\Platform");
     let newest = std::fs::read_dir(base)
@@ -326,18 +344,35 @@ fn find_defender() -> Option<PathBuf> {
 }
 
 /// Some(true) = virus found, Some(false) = clean, None = could not check.
+#[cfg(windows)]
 pub(crate) fn defender_scan(path: &Path) -> Option<bool> {
     let exe = find_defender()?;
-    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
     let mut cmd = Command::new(exe);
     cmd.args(["-Scan", "-ScanType", "3", "-File"]).arg(path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // no black window
     let code = cmd.status().ok()?.code()?;
     match code {
         0 => Some(false),
         2 => Some(true),
+        _ => None,
+    }
+}
+
+/// Linux: ClamAV, if it is installed. Same answers as above.
+#[cfg(not(windows))]
+pub(crate) fn defender_scan(path: &Path) -> Option<bool> {
+    let quiet = |name: &str, args: &[&str]| {
+        let exe = crate::desktop::externals::on_path(name)?;
+        Command::new(exe).args(args).arg(path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().ok()?.code()
+    };
+    // clamdscan is fast but needs its service running; clamscan always works.
+    let code = quiet("clamdscan", &["--fdpass", "--no-summary"])
+        .filter(|c| *c < 2)
+        .or_else(|| quiet("clamscan", &["--no-summary"]))?;
+    match code {
+        0 => Some(false),
+        1 => Some(true),
         _ => None,
     }
 }

@@ -13,7 +13,12 @@ pub struct External {
     pub id: &'static str,
     pub name: &'static str,
     pub media_player: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     exe: &'static str,
+    /// Command names on Linux.
+    #[cfg_attr(windows, allow(dead_code))]
+    linux: &'static [&'static str],
+    #[cfg_attr(not(windows), allow(dead_code))]
     paths: &'static [&'static str],
 }
 
@@ -23,6 +28,7 @@ const KNOWN: &[External] = &[
         name: "Brave",
         media_player: false,
         exe: "brave.exe",
+        linux: &["brave", "brave-browser"],
         paths: &[
             "%ProgramFiles%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
             "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
@@ -33,6 +39,7 @@ const KNOWN: &[External] = &[
         name: "Firefox",
         media_player: false,
         exe: "firefox.exe",
+        linux: &["firefox"],
         paths: &["%ProgramFiles%\\Mozilla Firefox\\firefox.exe"],
     },
     External {
@@ -40,6 +47,7 @@ const KNOWN: &[External] = &[
         name: "Chrome",
         media_player: false,
         exe: "chrome.exe",
+        linux: &["google-chrome-stable", "google-chrome"],
         paths: &[
             "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe",
             "%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe",
@@ -50,13 +58,33 @@ const KNOWN: &[External] = &[
         name: "Opera",
         media_player: false,
         exe: "opera.exe",
+        linux: &["opera"],
         paths: &["%LOCALAPPDATA%\\Programs\\Opera\\opera.exe"],
+    },
+    #[cfg(not(windows))]
+    External {
+        id: "chromium",
+        name: "Chromium",
+        media_player: false,
+        exe: "",
+        linux: &["chromium", "chromium-browser"],
+        paths: &[],
+    },
+    #[cfg(not(windows))]
+    External {
+        id: "edge",
+        name: "Edge",
+        media_player: false,
+        exe: "",
+        linux: &["microsoft-edge-stable", "microsoft-edge"],
+        paths: &[],
     },
     External {
         id: "vlc",
         name: "VLC",
         media_player: true,
         exe: "vlc.exe",
+        linux: &["vlc"],
         paths: &[
             "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe",
             "%ProgramFiles(x86)%\\VideoLAN\\VLC\\vlc.exe",
@@ -64,6 +92,7 @@ const KNOWN: &[External] = &[
     },
 ];
 
+#[cfg(windows)]
 fn expand(p: &str) -> PathBuf {
     let mut out = p.to_owned();
     for var in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
@@ -75,17 +104,21 @@ fn expand(p: &str) -> PathBuf {
     PathBuf::from(out)
 }
 
+/// The program `name` in the folders of PATH.
+#[cfg(not(windows))]
+pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file())
+}
+
 /// Windows' own list of installed programs ("App Paths").
+#[cfg(windows)]
 pub(crate) fn app_path(exe: &str) -> Option<PathBuf> {
     for root in ["HKLM", "HKCU"] {
         let key = format!("{root}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{exe}");
         let mut cmd = std::process::Command::new("reg");
         cmd.args(["query", &key, "/ve"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // no console window
-        }
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // no console window
         let Ok(out) = cmd.output() else { continue };
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(line) = text.lines().find(|l| l.contains("REG_SZ")) {
@@ -106,12 +139,11 @@ pub fn installed() -> &'static [(&'static External, PathBuf)] {
         KNOWN
             .iter()
             .filter_map(|e| {
-                e.paths
-                    .iter()
-                    .map(|p| expand(p))
-                    .find(|p| p.exists())
-                    .or_else(|| app_path(e.exe))
-                    .map(|p| (e, p))
+                #[cfg(windows)]
+                let found = e.paths.iter().map(|p| expand(p)).find(|p| p.exists()).or_else(|| app_path(e.exe));
+                #[cfg(not(windows))]
+                let found = e.linux.iter().find_map(|n| on_path(n));
+                found.map(|p| (e, p))
             })
             .collect()
     })

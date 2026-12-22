@@ -67,6 +67,12 @@ fn start_or_stop() {
                 *PROBLEM.lock().unwrap() = Some(e);
             }
         }
+        #[cfg(not(windows))]
+        if let Err(e) = run_whisper() {
+            log::warn!("Luzzu mic: {e}");
+            note(&format!("problem: {e}"));
+            *PROBLEM.lock().unwrap() = Some(e);
+        }
         ON.store(false, Ordering::Relaxed);
         *STAGE.lock().unwrap() = "";
     });
@@ -179,7 +185,6 @@ fn run() -> Result<(), String> {
 }
 
 /// Put what was heard where the cursor is. True if there were words.
-#[cfg(windows)]
 fn deliver(words: &str) -> bool {
     note(&format!("heard: {words}"));
     let w = words.trim();
@@ -339,8 +344,15 @@ fn pc_language() -> &'static str {
             _ => "auto",
         };
     }
-    #[allow(unreachable_code)]
-    "auto"
+    // Linux: LANG is like "mt_MT.UTF-8".
+    #[cfg(not(windows))]
+    {
+        let lang = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default();
+        ["en", "it", "mt", "fr", "de", "es", "pt", "nl", "pl", "el", "tr", "ar"]
+            .into_iter()
+            .find(|l| lang.starts_with(l))
+            .unwrap_or("auto")
+    }
 }
 
 /// Record one thing said: starts when you talk, ends after a short pause.
@@ -488,7 +500,6 @@ fn run_whisper() -> Result<(), String> {
         let junk = text.is_empty() || (text.starts_with('[') && text.ends_with(']')) || (text.starts_with('(') && text.ends_with(')'));
         note(&format!("whisper took {} ms", t.elapsed().as_millis()));
         if !junk {
-            #[cfg(windows)]
             deliver(&text);
             if SEARCH.load(Ordering::Relaxed) {
                 break;
@@ -533,7 +544,6 @@ fn audio_tokens() -> Vec<(String, windows::Win32::Media::Speech::ISpObjectToken)
 
 /// Names of the microphones, for Settings.
 pub fn mic_names() -> Vec<String> {
-    #[cfg(windows)]
     {
         use cpal::traits::{DeviceTrait, HostTrait};
         let mut names: Vec<String> = cpal::default_host()
@@ -544,8 +554,6 @@ pub fn mic_names() -> Vec<String> {
         names.dedup();
         names
     }
-    #[cfg(not(windows))]
-    Vec::new()
 }
 
 /// Type text into whatever has the keyboard focus (works in pages and Luzzu boxes).
@@ -572,6 +580,22 @@ fn type_text(text: &str) {
     unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) };
 }
 
+/// Linux: words waiting to be typed; the window puts them where the cursor is.
+#[cfg(not(windows))]
+static TYPED: Mutex<String> = Mutex::new(String::new());
+
+#[cfg(not(windows))]
+fn type_text(text: &str) {
+    TYPED.lock().unwrap().push_str(text);
+}
+
+/// Words said since the last call (Linux; Windows types them itself).
+#[cfg(not(windows))]
+pub fn take_typed() -> Option<String> {
+    let mut t = TYPED.lock().unwrap();
+    (!t.is_empty()).then(|| std::mem::take(&mut *t))
+}
+
 #[cfg(windows)]
 fn press_enter() {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -586,7 +610,7 @@ fn press_enter() {
     unsafe { SendInput(&[key(false), key(true)], std::mem::size_of::<INPUT>() as i32) };
 }
 
-/// Small mic diary in %APPDATA%\\Luzzu\\mic.log (no recordings, just what happened).
+/// Small mic diary, mic.log in Luzzu's settings folder (no recordings, just what happened).
 fn note(what: &str) {
     use std::io::Write;
     let Some(dir) = dirs::config_dir() else { return };

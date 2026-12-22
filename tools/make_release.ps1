@@ -19,6 +19,17 @@ Remove-Item "$out\resources\mod.rs", "$out\resources\resource_protocol\theme.css
 Get-ChildItem "$out\resources\resource_protocol\wallpaper_mine_*" | Remove-Item
 Copy-Item "$root\install.bat", "$root\uninstall.bat", "$root\LICENSE" $out
 Copy-Item "$root\README.md" "$out\README.md"
+# The compiler writes source paths like C:\Users\<name>\.cargo into the program: blank the name (same length).
+$latin = [Text.Encoding]::GetEncoding(28591)
+$blank = 'x' * $env:USERNAME.Length
+foreach ($f in Get-ChildItem $out -Recurse -Include *.exe, *.dll) {
+    $old = $latin.GetString([IO.File]::ReadAllBytes($f.FullName))
+    $new = [regex]::Replace($old, '(?i)(?<=[\\/]Users[\\/]{1,2})' + [regex]::Escape($env:USERNAME) + '(?=[\\/])', $blank)
+    # The same in wide (UTF-16) text.
+    $wide = { param($s) ($s.ToCharArray() | ForEach-Object { "$_`0" }) -join "" }
+    $new = $new.Replace((& $wide "\Users\$env:USERNAME\"), (& $wide "\Users\$blank\"))
+    if ($new -cne $old) { [IO.File]::WriteAllBytes($f.FullName, $latin.GetBytes($new)) }
+}
 $zip = Join-Path $root "dist\Luzzu-windows.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal

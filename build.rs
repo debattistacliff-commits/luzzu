@@ -45,13 +45,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")?;
     for name in ["HEAD", "refs", "packed-refs"] {
-        let path = Path::new(&manifest_dir)
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(".git")
-            .join(name);
+        let path = Path::new(&manifest_dir).join(".git").join(name);
         if path.exists() {
             println!("cargo:rerun-if-changed={}", path.display());
         }

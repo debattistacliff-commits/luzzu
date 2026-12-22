@@ -172,6 +172,14 @@ pub struct HeadedWindow {
     tooltip_timer: TooltipTimer,
 }
 
+/// The window's size with its frame. On X11 this can be nonsense for a moment while the window
+/// manager is still adding the frame (it crashed about 1 start in 6): use the inner size then.
+fn sane_outer_size(window: &winit::window::Window) -> PhysicalSize<u32> {
+    let outer = window.outer_size();
+    let sane = |v: u32| v <= 65_535;
+    if sane(outer.width) && sane(outer.height) { outer } else { window.inner_size() }
+}
+
 impl HeadedWindow {
     #[servo::servo_tracing::instrument(level = "debug", name = "HeadedWindow::new", skip_all)]
     pub(crate) fn new(
@@ -197,7 +205,7 @@ impl HeadedWindow {
 
         // Set a name so it can be pinned to taskbars in Linux.
         #[cfg(target_os = "linux")]
-        let window_attr = window_attr.with_name("org.servo.Servo", "Servo");
+        let window_attr = window_attr.with_name("luzzu", "luzzu");
 
         #[allow(deprecated)]
         let winit_window = event_loop
@@ -916,7 +924,7 @@ impl PlatformWindow for HeadedWindow {
 
         let window_rect = DeviceIntRect::from_origin_and_size(
             winit_position_to_euclid_point(self.winit_window.outer_position().unwrap_or_default()),
-            winit_size_to_euclid_size(self.winit_window.outer_size()).to_i32(),
+            winit_size_to_euclid_size(sane_outer_size(&self.winit_window)).to_i32(),
         );
 
         ScreenGeometry {
@@ -962,10 +970,10 @@ impl PlatformWindow for HeadedWindow {
         // Allocate space for the window deocrations, but do not let the inner size get
         // smaller than `MIN_WINDOW_INNER_SIZE` or larger than twice the screen size.
         let inner_size = self.winit_window.inner_size();
-        let outer_size = self.winit_window.outer_size();
+        let outer_size = sane_outer_size(&self.winit_window);
         let decoration_size: DeviceIntSize = Size2D::new(
-            outer_size.width - inner_size.width,
-            outer_size.height - inner_size.height,
+            outer_size.width.saturating_sub(inner_size.width),
+            outer_size.height.saturating_sub(inner_size.height),
         )
         .cast();
 
@@ -1001,7 +1009,7 @@ impl PlatformWindow for HeadedWindow {
     }
 
     fn window_rect(&self) -> DeviceIndependentIntRect {
-        let outer_size = self.winit_window.outer_size();
+        let outer_size = sane_outer_size(&self.winit_window);
         let scale = self.hidpi_scale_factor();
 
         let outer_size = winit_size_to_euclid_size(outer_size).to_i32();
@@ -1097,7 +1105,7 @@ impl PlatformWindow for HeadedWindow {
 
     #[cfg(feature = "webxr")]
     fn new_glwindow(&self, event_loop: &ActiveEventLoop) -> Rc<dyn servo::webxr::GlWindow> {
-        let size = self.winit_window.outer_size();
+        let size = sane_outer_size(&self.winit_window);
 
         let window_attr = winit::window::Window::default_attributes()
             .with_title("Servo XR".to_string())

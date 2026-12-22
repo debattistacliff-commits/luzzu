@@ -513,6 +513,20 @@ impl Gui {
                     winit_window.set_fullscreen(want.then_some(winit::window::Fullscreen::Borderless(None)));
                 }
             }
+            // Words from the mic go to the page or to Luzzu's own box, whichever has the cursor.
+            #[cfg(not(windows))]
+            if let Some(words) = crate::desktop::listen::take_typed() {
+                match window.active_webview() {
+                    Some(webview) if self.webview_widget_focused => {
+                        for state in [servo::CompositionState::Update, servo::CompositionState::End] {
+                            webview.notify_input_event(servo::InputEvent::Ime(servo::ImeEvent::Composition(
+                                servo::CompositionEvent { state, data: words.clone() },
+                            )));
+                        }
+                    },
+                    _ => ctx.input_mut(|i| i.events.push(egui::Event::Text(words))),
+                }
+            }
             #[cfg(windows)]
             if lz.hwnd == 0 {
                 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};

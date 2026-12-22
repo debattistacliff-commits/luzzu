@@ -391,7 +391,8 @@ impl Stats {
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+            // Linux lists every thread too, each with the whole memory: leave those out.
+            ProcessRefreshKind::nothing().with_memory().with_cpu().without_tasks(),
         );
         // Everything Luzzu started: this process and all its children's children.
         let mut family: std::collections::HashSet<sysinfo::Pid> = Default::default();
@@ -400,7 +401,7 @@ impl Stats {
             loop {
                 let before = family.len();
                 for (pid, p) in self.sys.processes() {
-                    if p.parent().is_some_and(|pp| family.contains(&pp)) {
+                    if p.thread_kind().is_none() && p.parent().is_some_and(|pp| family.contains(&pp)) {
                         family.insert(*pid);
                     }
                 }
@@ -739,6 +740,21 @@ impl Favorites {
 }
 
 
+/// GStreamer's video-call plugins are there (needed before pages may use WebRTC).
+pub fn has_webrtc() -> bool {
+    let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("GST_PLUGIN_PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if cfg!(windows) {
+        return dirs.iter().any(|d| d.join("gstwebrtc.dll").exists());
+    }
+    for d in ["/usr/lib/gstreamer-1.0", "/usr/lib64/gstreamer-1.0", "/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0"] {
+        dirs.push(d.into());
+    }
+    // webrtcbin also needs libnice's plugin to start.
+    ["libgstwebrtc.so", "libgstnice.so"].iter().all(|f| dirs.iter().any(|d| d.join(f).exists()))
+}
+
 /// Find Luzzu's GStreamer (media\gst\Library next to or above the exe) and tell
 /// Windows and GStreamer where it is, so sound and video work without setup.
 pub fn setup_media_env() {
@@ -754,6 +770,10 @@ pub fn setup_media_env() {
             }
             return;
         }
+    }
+    // Linux uses the system's GStreamer.
+    if cfg!(not(windows)) {
+        return;
     }
     for dir in exe.ancestors().skip(1) {
         for lib in [dir.join("media").join("gst").join("Library"), dir.join("gstreamer")] {

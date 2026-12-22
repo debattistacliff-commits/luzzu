@@ -4,7 +4,7 @@
 
 <h1 align="center">Luzzu</h1>
 
-<p align="center">A small, friendly web browser for Windows, made in Malta and built on <a href="https://servo.org">Servo</a>.</p>
+<p align="center">A small, friendly web browser for Windows and Linux, made in Malta and built on <a href="https://servo.org">Servo</a>.</p>
 
 <p align="center">
   <img src="docs/images/newtab-valletta.png" width="780" alt="Luzzu new tab with the Valletta Lights theme">
@@ -14,7 +14,8 @@ Luzzu is named after the colourful Maltese fishing boat. It is a personal projec
 an idea, building a browser that is light, easy to use and nice to look at.
 
 > **Status: early.** Luzzu works well for everyday browsing, but it is young. Some websites do not
-> work in Servo yet; for those, Luzzu opens the page with Microsoft Edge's engine instead.
+> work in Servo yet. On Windows, Luzzu opens those with Microsoft Edge's engine; on Linux, it can
+> hand them to another browser you have. The Linux version is new.
 
 <p align="center">
   <img src="docs/images/demo.gif" width="640" alt="Short demo of Luzzu">
@@ -37,6 +38,12 @@ Tabs can sit at the top, left, right or bottom.
 | ![Themes in Settings](docs/images/themes-settings.png) | ![Digital Wave](docs/images/newtab-wave.png) | ![Mediterranean Night](docs/images/newtab-medi.png) |
 |---|---|---|
 
+<p align="center">
+  <img src="docs/images/linux-omarchy.png" width="640" alt="Luzzu running on Omarchy Linux">
+  <br>
+  Luzzu on Linux (Omarchy, Wayland)
+</p>
+
 ### Tools wheel
 
 The eye button in the address bar opens a wheel of tools. Right-click any of them to pin it on screen.
@@ -54,7 +61,7 @@ The eye button in the address bar opens a wheel of tools. Right-click any of the
 When a tab plays music or video, a music button appears in the top bar: see what is playing, skip,
 pause, change the volume, or jump to that tab.
 
-Sites Servo cannot play yet, like YouTube and Netflix, open with the Edge engine in the same tab bar.
+On Windows, sites Servo cannot play yet, like YouTube and Netflix, open with the Edge engine in the same tab bar.
 The engine button lets you switch any tab, or open the page in another program you have
 (Firefox, Chrome, VLC), each shown with its own logo.
 
@@ -75,12 +82,15 @@ helps on touch screens or PCs without a keyboard.
 - Ads and trackers are blocked (built-in lists in Servo, uBlock Origin Lite in the Edge part).
 - Known virus and scam sites are stopped with a warning. The lists (URLhaus, Phishing Army)
   are downloaded and checked on your PC.
-- Bank, login and payment pages open with the Edge engine, for its extra security.
-- Downloads are checked with Windows Defender.
+- On Windows, bank, login and payment pages open with the Edge engine, for its extra security.
+  On Linux, Luzzu suggests opening them with another browser.
+- Downloads are checked with Windows Defender, or with ClamAV on Linux if it is installed.
 
 <p align="center"><img src="docs/images/danger.png" width="520" alt="A dangerous site stopped"></p>
 
-## Install (Windows 10 and 11)
+## Install
+
+### Windows 10 and 11
 
 1. Download the latest `Luzzu-windows.zip` from the [Releases](../../releases) page.
 2. Unzip it.
@@ -88,9 +98,36 @@ helps on touch screens or PCs without a keyboard.
    shortcuts on the Desktop and in the Start menu. No administrator rights are needed.
 
 To remove Luzzu, run `uninstall.bat` from `%LOCALAPPDATA%\Programs\Luzzu`.
-
 The Edge part needs Microsoft's WebView2, which comes with Windows 10 and 11.
+
+### Linux (64-bit Intel or AMD)
+
+Download the latest `Luzzu-linux-x86_64.tar.gz` from the [Releases](../../releases) page, then:
+
+```sh
+tar -xzf Luzzu-linux-x86_64.tar.gz
+cd Luzzu
+./install.sh
+```
+
+Luzzu is installed for your user only and appears in the app menu. If GStreamer (for sound and video)
+is missing, the installer shows the command that adds it and asks before running it.
+
+It needs glibc 2.35 or newer (Ubuntu 22.04 and later) and a processor with AVX2 (most since 2013).
+The installer was tested on clean Arch, Ubuntu 24.04 and Fedora systems, and on Omarchy.
+
+To remove Luzzu, run `~/.local/share/luzzu/uninstall.sh`.
+
+### Both
+
 The first time you use the mic, Luzzu downloads Whisper's speech model (about 150 MB) once.
+
+### What is different on Linux
+
+- There is no Edge engine. YouTube, Netflix and some other sites do not work well yet: click the
+  engine button to open them with another browser you have.
+- Streams open in VLC's own window, not inside Luzzu.
+- Reading aloud needs `espeak-ng`. Saving an AI key needs `secret-tool` (libsecret).
 
 ## Build from source
 
@@ -102,24 +139,32 @@ set GSTREAMER_DIR=C:\gstreamer\1.0\msvc_x86_64
 build.bat
 ```
 
+On Linux you need Rust, `clang`, `cmake`, `pkg-config` and the development files of GStreamer, ALSA, fontconfig,
+udev, X11 and Wayland. Then:
+
+```sh
+cargo build --release
+tools/make_release.sh
+```
+
 ## How it is made
 
 - **Servo 0.9** is the main web engine. Luzzu started from Servo's example browser, *servoshell*.
 - **egui** draws the browser itself: tabs, bars, menus, settings and themes.
-- **WebView2** (the Edge engine) shows the sites Servo cannot show yet.
+- **WebView2** (the Edge engine, Windows only) shows the sites Servo cannot show yet.
 - **whisper.cpp** (through `whisper-rs`) turns speech into text on the PC.
 - Most of the code was written with the help of an AI coding assistant (Claude), guided and tested step by step.
 
 ## Not working yet
 
-- Some websites do not display correctly in Servo. Use the engine button to switch that tab to Edge.
+- Some websites do not display correctly in Servo. Use the engine button to switch that tab to Edge, or to open it with another browser.
 - Video calls are off in the Servo part for now.
 - Emoji show in black and white in Servo.
 - Automatic updates are prepared but switched off. Check the Releases page for new versions.
 
 ## What's next
 
-More features are on the way, including Linux and Android versions and automatic updates.
+More features are on the way, including an Android version and automatic updates.
 
 **Ideas are welcome.** If you would like a feature, find a problem, or just want to say what you think,
 please open an [issue](../../issues). Every suggestion is read.
@@ -132,12 +177,12 @@ Apart from the websites you visit, it connects to:
 - **ipinfo.io** (rough location) and **Open-Meteo** (forecast) for the weather on the new tab
 - each site's own address, to fetch its logo for tabs and favourites
 - the public lists of dangerous sites (URLhaus, Phishing Army), once a day
-- the Chrome Web Store, to install and update uBlock Origin Lite for the Edge part
+- the Chrome Web Store, to install and update uBlock Origin Lite for the Edge part (Windows)
 - Hugging Face, once, to download Whisper's speech model the first time you use the mic
 - only if you turn them on: the AI helper's service (Anthropic or OpenAI, with your own key),
   and the family filter lists for the child lock
 
-Your voice stays on your PC. Settings stay in `%APPDATA%\Luzzu`.
+Your voice stays on your PC. Settings stay in `%APPDATA%\Luzzu`, or `~/.config/Luzzu` on Linux.
 
 ## Thanks
 

@@ -8,7 +8,7 @@ edition = "2024"
 publish = false
 rust-version = "1.88.0"
 repository = "https://github.com/debattistacliff-commits/luzzu"
-description = "Luzzu, a small web browser for Windows built on Servo (based on servoshell)."
+description = "Luzzu, a small web browser for Windows and Linux built on Servo (based on servoshell)."
 
 [lib]
 name = "servoshell"

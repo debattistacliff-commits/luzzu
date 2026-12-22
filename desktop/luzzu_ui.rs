@@ -538,8 +538,29 @@ impl LuzzuUi {
                 window.queue_user_interface_command(UserInterfaceCommand::Back);
             }
         }
+        // No Edge engine here (Linux): say once that a hard site may need another browser.
+        if cfg!(not(windows)) &&
+            !locked &&
+            let Some(wv) = window.active_webview() &&
+            let Some(host) = wv.url().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_owned())) &&
+            (needs_edge(&host) || wv.page_title().is_some_and(|t| t.contains("Attention Required! | Cloudflare") || t.starts_with("Just a moment"))) &&
+            self.handed_off.insert(format!("hint:{host}"))
+        {
+            self.say("This site may not work well here yet. Click “Servo” to open it with another program");
+        }
+        // Banks, payments and sign-in pages get Edge's sandbox on Windows. Here, say it once per site.
+        if cfg!(not(windows)) &&
+            !locked &&
+            let Some(url) = window.active_webview().and_then(|w| w.url()) &&
+            let Some(host) = url.host_str().map(|h| h.trim_start_matches("www.").to_owned()) &&
+            sensitive_page(&host, url.path()) &&
+            self.handed_off.insert(format!("bank:{host}"))
+        {
+            self.say("For banks and passwords, a bigger browser is safer. Click “Servo” to open this page with it");
+        }
         // Sites the person chose to always open with Edge.
         if self.settings.edge_enabled &&
+            crate::desktop::edge::available() &&
             !locked &&
             let Some(wv) = window.active_webview() &&
             !self.edges.contains_key(&wv.id()) &&
@@ -1711,13 +1732,15 @@ impl LuzzuUi {
                 }
             });
         });
-        ui.horizontal(|ui| {
-            ui.label(body_text("Edge engine (TV and video)", pal));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                changed |= switch(ui, pal, &mut self.settings.edge_enabled);
+        if cfg!(windows) {
+            ui.horizontal(|ui| {
+                ui.label(body_text("Edge engine (TV and video)", pal));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    changed |= switch(ui, pal, &mut self.settings.edge_enabled);
+                });
             });
-        });
-        if self.settings.edge_enabled && !crate::desktop::edge::available() {
+        }
+        if cfg!(windows) && self.settings.edge_enabled && !crate::desktop::edge::available() {
             ui.label(
                 egui::RichText::new("Edge's engine is not installed on this PC.")
                     .font(FontId::proportional(13.0))
@@ -2494,7 +2517,7 @@ impl LuzzuUi {
                 let out = self.proxy_test.clone();
                 *out.lock().unwrap() = Some("Testing…".into());
                 std::thread::spawn(move || {
-                    let mut cmd = std::process::Command::new("curl.exe");
+                    let mut cmd = std::process::Command::new("curl");
                     cmd.args(["-s", "-m", "12", "https://ipinfo.io/json"]);
                     if !proxy.is_empty() {
                         cmd.args(["-x", &proxy]);
@@ -2915,16 +2938,20 @@ impl LuzzuUi {
                         4 => changed |= self.ai_panel(ui, pal, window),
                         5 => changed |= self.addons_panel(ui, pal),
                         6 => {
-                            ui.horizontal(|ui| {
-                                ui.label(body_text("Edge engine (TV and video)", pal));
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    changed |= switch(ui, pal, &mut self.settings.edge_enabled);
+                            if cfg!(windows) {
+                                ui.horizontal(|ui| {
+                                    ui.label(body_text("Edge engine (TV and video)", pal));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        changed |= switch(ui, pal, &mut self.settings.edge_enabled);
+                                    });
                                 });
-                            });
-                            if !crate::desktop::edge::available() {
-                                ui.label(body_text("Edge's engine is not installed on this PC.", pal));
+                                if !crate::desktop::edge::available() {
+                                    ui.label(body_text("Edge's engine is not installed on this PC.", pal));
+                                }
+                                ui.label(body_text("Servo is Luzzu's own light engine. Edge is used for TV, video calls and hard sites.", pal));
+                            } else {
+                                ui.label(body_text("Servo is Luzzu's own light engine. For sites it can't open yet, use another program below.", pal));
                             }
-                            ui.label(body_text("Servo is Luzzu's own light engine. Edge is used for TV, video calls and hard sites.", pal));
                             divider(ui, pal);
                             ui.label(body_text("Other programs on this PC", pal));
                             ui.add_space(6.0);
@@ -2992,13 +3019,13 @@ impl LuzzuUi {
             let mut cache = MICS.lock().unwrap();
             let names = cache.get_or_insert_with(crate::desktop::listen::mic_names).clone();
             drop(cache);
-            let shown = if self.settings.mic.is_empty() { "Windows' default mic".to_string() } else { self.settings.mic.clone() };
+            let shown = if self.settings.mic.is_empty() { DEFAULT_MIC.to_string() } else { self.settings.mic.clone() };
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("luzzu_mic")
                     .selected_text(shown)
                     .width(260.0)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(self.settings.mic.is_empty(), "Windows' default mic").clicked() {
+                        if ui.selectable_label(self.settings.mic.is_empty(), DEFAULT_MIC).clicked() {
                             self.settings.mic.clear();
                             changed = true;
                         }
@@ -3164,9 +3191,7 @@ impl LuzzuUi {
                                 if it.path.exists() && !matches!(it.status, Status::Getting) &&
                                     ui.small_button("Show in folder").clicked()
                                 {
-                                    let _ = std::process::Command::new("explorer")
-                                        .arg(format!("/select,{}", it.path.display()))
-                                        .spawn();
+                                    crate::desktop::vision::show_in_folder(&it.path);
                                 }
                                 if ui.small_button("Close").clicked() {
                                     if let Some(c) = self.dl_cards.get_mut(i) {
@@ -3634,8 +3659,9 @@ impl LuzzuUi {
             self.switch_engine(window);
             self.popup = Popup::None;
         }
-        let r = row(ui, edge_logo, "Edge", "TV, YouTube, Netflix (uses more memory)", on_edge, edge_always);
-        if r.clicked() && !on_edge {
+        // The Edge engine inside Luzzu is only on Windows.
+        let r = cfg!(windows).then(|| row(ui, edge_logo, "Edge", "TV, YouTube, Netflix (uses more memory)", on_edge, edge_always));
+        if r.as_ref().is_some_and(|r| r.clicked()) && !on_edge {
             if !self.settings.edge_enabled {
                 self.settings.edge_enabled = true;
                 changed = true;
@@ -3643,7 +3669,7 @@ impl LuzzuUi {
             self.switch_engine(window);
             self.popup = Popup::None;
         }
-        if r.secondary_clicked() && let Some(h) = host.clone() {
+        if r.as_ref().is_some_and(|r| r.secondary_clicked()) && let Some(h) = host.clone() {
             if let Some(i) = self.settings.edge_sites.iter().position(|x| *x == h) {
                 self.settings.edge_sites.remove(i);
             } else {
@@ -3713,7 +3739,7 @@ impl LuzzuUi {
     fn usage_panel(&mut self, ui: &mut Ui, pal: &Palette) {
         ui.label(title_text("What Luzzu is using", pal));
         ui.label(
-            egui::RichText::new("Updated every 2 seconds. Same as Windows Task Manager.")
+            egui::RichText::new(if cfg!(windows) { "Updated every 2 seconds. Same as Windows Task Manager." } else { "Updated every 2 seconds." })
                 .font(FontId::proportional(13.0))
                 .color(pal.text_dim),
         );
@@ -3724,6 +3750,9 @@ impl LuzzuUi {
             ("Edge engine", self.stats.edge, Color32::from_rgb(0x4f, 0x9d, 0xff)),
         ];
         for (name, (mb, cpu, n), color) in rows {
+            if name == "Edge engine" && cfg!(not(windows)) {
+                continue;
+            }
             ui.horizontal(|ui| {
                 ui.label(body_text(name, pal));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -4324,6 +4353,8 @@ fn site_logo(ctx: &egui::Context, webview: &WebView) -> Option<egui::load::Sized
 
 /// Sites Servo cannot play yet: they open in Edge by themselves (no sign-in needed).
 /// The person can still pick Servo for one tab from the engine button.
+const DEFAULT_MIC: &str = if cfg!(windows) { "Windows' default mic" } else { "Default mic" };
+
 fn needs_edge(host: &str) -> bool {
     let h = host.trim_start_matches("m.").trim_start_matches("music.");
     h == "youtube.com" || h == "youtu.be" || h == "youtube-nocookie.com"

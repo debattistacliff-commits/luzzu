@@ -183,7 +183,7 @@ impl Ai {
             for h in headers.iter().chain(std::iter::once(&"content-type: application/json".to_owned())) {
                 config.push_str(&format!("header = \"{}\"\n", h.replace('\\', "\\\\").replace('"', "\\\"")));
             }
-            let mut cmd = Command::new("curl.exe");
+            let mut cmd = Command::new("curl");
             cmd.args(["-s", "-N", "-m", "300", "-X", "POST", &url, "-K", "-", "--data-binary"])
                 .arg(format!("@{}", body_path.display()))
                 .stdin(Stdio::piped())
@@ -325,13 +325,37 @@ pub fn open_key(hex: &str) -> String {
     }
 }
 
+/// Linux: keep the key in the system keyring (secret-tool). settings.json only gets its label.
+/// Empty if there is no keyring: a key is never saved in the open.
 #[cfg(not(windows))]
-pub fn lock_key(_: &str) -> String {
-    String::new()
+pub fn lock_key(plain: &str) -> String {
+    use std::io::Write;
+    if plain.is_empty() {
+        return String::new();
+    }
+    let id = format!("key-{}", chrono::Local::now().timestamp_millis());
+    let child = Command::new("secret-tool")
+        .args(["store", "--label=Luzzu AI key", "app", "luzzu", "id", &id])
+        .stdin(Stdio::piped())
+        .spawn();
+    let Ok(mut child) = child else { return String::new() };
+    if let Some(mut pipe) = child.stdin.take() {
+        let _ = pipe.write_all(plain.as_bytes());
+    }
+    if child.wait().map(|s| s.success()).unwrap_or(false) { id } else { String::new() }
 }
 #[cfg(not(windows))]
-pub fn open_key(_: &str) -> String {
-    String::new()
+pub fn open_key(id: &str) -> String {
+    if id.is_empty() {
+        return String::new();
+    }
+    Command::new("secret-tool")
+        .args(["lookup", "app", "luzzu", "id", id])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// OLLAMA_HOST if set, else the usual ports on this PC.
@@ -373,7 +397,7 @@ fn user_env(_: &str) -> Option<String> {
 }
 
 fn list_models(url: &str) -> Option<Vec<String>> {
-    let mut cmd = Command::new("curl.exe");
+    let mut cmd = Command::new("curl");
     cmd.args(["-s", "-m", "4", &format!("{url}/api/tags")]);
     #[cfg(windows)]
     {

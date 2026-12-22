@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Logos of programs on this PC (Edge, Chrome, Firefox, VLC...), taken from their own
-//! .exe files, for the engine button and the "Open this page with" list.
+//! .exe files (on Linux: from the icon folders), for the engine button and the "Open this page with" list.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,6 +28,13 @@ pub fn get(ctx: &egui::Context, exe: &Path) -> Option<egui::load::SizedTexture> 
 }
 
 /// Edge's own logo.
+#[cfg(not(windows))]
+pub fn edge(_ctx: &egui::Context) -> Option<egui::load::SizedTexture> {
+    None
+}
+
+/// Edge's own logo.
+#[cfg(windows)]
 pub fn edge(ctx: &egui::Context) -> Option<egui::load::SizedTexture> {
     let p = crate::desktop::externals::app_path("msedge.exe").or_else(|| {
         let p = std::path::PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe");
@@ -96,23 +103,49 @@ fn icon_rgba(exe: &Path, size: i32) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 #[cfg(not(windows))]
-fn icon_rgba(_exe: &Path, _size: i32) -> Option<(u32, u32, Vec<u8>)> {
+fn icon_rgba(exe: &Path, _size: i32) -> Option<(u32, u32, Vec<u8>)> {
+    let name = exe.file_name()?.to_string_lossy().into_owned();
+    // Some icons have a shorter name than the command.
+    let mut names = vec![name.clone()];
+    for (cmd, icon) in [
+        ("google-chrome-stable", "google-chrome"),
+        ("microsoft-edge-stable", "microsoft-edge"),
+        ("brave", "brave-desktop"),
+        ("brave", "brave-browser"),
+        ("chromium-browser", "chromium"),
+    ] {
+        if name == cmd {
+            names.push(icon.into());
+        }
+    }
+    let mut roots = vec![std::path::PathBuf::from("/usr/share"), "/usr/local/share".into(), "/var/lib/flatpak/exports/share".into()];
+    roots.extend(dirs::data_dir());
+    for root in &roots {
+        for n in &names {
+            for size in ["64x64", "48x48", "128x128", "256x256", "32x32"] {
+                let p = root.join("icons/hicolor").join(size).join("apps").join(format!("{n}.png"));
+                if let Ok(img) = image::open(&p) {
+                    let img = img.thumbnail(64, 64).to_rgba8();
+                    return Some((img.width(), img.height(), img.into_raw()));
+                }
+            }
+            if let Ok(img) = image::open(root.join("pixmaps").join(format!("{n}.png"))) {
+                let img = img.thumbnail(64, 64).to_rgba8();
+                return Some((img.width(), img.height(), img.into_raw()));
+            }
+        }
+    }
     None
 }
 
+#[cfg(windows)]
 trait WideVec {
     fn encode_wide_vec(&self) -> Vec<u16>;
 }
+#[cfg(windows)]
 impl WideVec for std::ffi::OsStr {
     fn encode_wide_vec(&self) -> Vec<u16> {
-        #[cfg(windows)]
-        {
-            use std::os::windows::ffi::OsStrExt;
-            self.encode_wide().collect()
-        }
-        #[cfg(not(windows))]
-        {
-            Vec::new()
-        }
+        use std::os::windows::ffi::OsStrExt;
+        self.encode_wide().collect()
     }
 }

@@ -56,6 +56,7 @@
     border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: rgba(6,18,58,.7);
     color: #fff; font-size: 22px; line-height: 40px; text-align: center; cursor: pointer;
   }
+  .turn svg { position: absolute; left: 9px; top: 9px; }
   .turn:hover { border-color: #2ec4c9; }
   .hint2 { margin-top: 8px; font-size: 13px; color: #b8c4d6; }
   .hint { position: absolute; z-index: 3; font-size: 13px; color: #b8c4d6; width: 320px; margin-left: -160px; text-align: center; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
@@ -107,6 +108,8 @@
   /* Mic and keyboard buttons in the search bar */
   .sbtn { flex: none; display: flex; align-items: center; justify-content: center; padding: 0; width: 40px; height: 40px; margin-left: 6px; border-radius: 50%; border: 0; cursor: pointer;
     background: rgba(255,255,255,.08); color: #fff; font-size: 19px; line-height: 40px; text-align: center; }
+  .sbtn { position: relative; }
+  .sbtn svg { position: absolute; left: 9px; top: 9px; }
   .sbtn:hover { background: var(--accent, #2ec4c9); }
   /* Luzzu on-screen keyboard */
   #kb { position: fixed; z-index: 20; left: 50%; bottom: 14px; transform: translateX(-50%); display: none;
@@ -146,8 +149,8 @@
     <div id="weather"></div>
   </div>
   <div id="ring"></div>
-  <div class="turn" id="left" title="Turn left">&#8634;</div>
-  <div class="turn" id="right" title="Turn right">&#8635;</div>
+  <div class="turn" id="left" title="Turn left"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5v5h5M5.2 9.6A7.6 7.6 0 1 1 4.6 14"/></svg></div>
+  <div class="turn" id="right" title="Turn right"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 5v5h-5M18.8 9.6A7.6 7.6 0 1 0 19.4 14"/></svg></div>
   <button class="arrange" id="arrange" title="Move the search bar">Arrange</button>
   <button class="arrange reset" id="reset" title="Put it back">Reset</button>
   <div class="center">
@@ -156,13 +159,13 @@
       <label class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="#f5f7fa" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <input name="q" placeholder="Search or type a website" autofocus autocomplete="off">
-        <button type="button" class="sbtn" id="mic" title="Speak instead of typing"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5v4"/></svg></button>
-        <button type="button" class="sbtn" id="kbbtn" title="On-screen keyboard"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M18 13.5h.01M9 14.5h6"/></svg></button>
+        <button type="button" class="sbtn" id="mic" title="Speak instead of typing"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="#fff" stroke="none"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5v4"/></svg></button>
+        <button type="button" class="sbtn" id="kbbtn" title="On-screen keyboard"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M18 13.5h.01M9 14.5h6"/></svg></button>
       </label>
       <button type="submit" id="go" style="display:none"></button>
     </form>
     <div class="size" id="size" title="Drag to make it smaller or bigger"></div>
-    <div class="hint2">Turn the ring with the mouse wheel · add a site with ★ in the address bar</div>
+    <div class="hint2">Turn the ring with the mouse wheel · add a site with the star in the address bar</div>
   </div>
   <div id="kb">
     <div id="kbkeys"></div>
@@ -345,8 +348,16 @@
       else { Q.value = Q.value.slice(0, a) + Q.value.slice(b); }
       Q.focus(); try { Q.setSelectionRange(a, a); } catch (e) {}
     }
+    // Drawn, not typed: many Linux systems have no font with these signs.
+    function sign(d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; }
+    var ICONS = {
+      '\u21e7': sign('M12 4l7.5 8H15v7H9v-7H4.5z'),
+      '\u232b': sign('M9 5h12v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5'),
+      '\u2715': sign('M6 6l12 12M18 6L6 18')
+    };
     function key(label, fn, cls) {
       var b = document.createElement('div'); b.className = 'k ' + (cls || ''); b.textContent = label;
+      if (ICONS[label]) b.innerHTML = ICONS[label];
       if ((cls || '').indexOf('mick') >= 0) b.innerHTML = MIC;
       b.onmousedown = function (e) { e.preventDefault(); fn(); };
       return b;

@@ -253,7 +253,7 @@ fn download_image(url: &str) -> Option<egui::ColorImage> {
         return None;
     }
     let tmp = std::env::temp_dir().join(format!("luzzu-art-{}.img", std::process::id()));
-    let mut cmd = std::process::Command::new("curl.exe");
+    let mut cmd = std::process::Command::new("curl");
     cmd.args(["-s", "-L", "--max-time", "8", "-o"]).arg(&tmp).arg(url);
     #[cfg(windows)]
     {

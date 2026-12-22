@@ -77,8 +77,46 @@ fn speech_thread(rx: std::sync::mpsc::Receiver<SpeechCmd>) {
     }
 }
 
+/// Linux: the system's voice, espeak-ng (or espeak).
 #[cfg(not(target_os = "windows"))]
-fn speech_thread(_rx: std::sync::mpsc::Receiver<SpeechCmd>) {}
+fn speech_thread(rx: std::sync::mpsc::Receiver<SpeechCmd>) {
+    use std::io::Write;
+    use std::process::{Child, Command, Stdio};
+    let Some(exe) = ["espeak-ng", "espeak"].into_iter().find_map(crate::desktop::externals::on_path) else {
+        log::warn!("Luzzu: no voice found, install espeak-ng");
+        return;
+    };
+    let mut now: Option<Child> = None;
+    fn signal(child: &Option<Child>, sig: libc::c_int) {
+        if let Some(c) = child {
+            // SAFETY: only signals our own child, which we have not waited for yet.
+            unsafe { libc::kill(c.id() as libc::pid_t, sig) };
+        }
+    }
+    fn end(child: &mut Option<Child>) {
+        if let Some(mut c) = child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+    while let Ok(cmd) = rx.recv() {
+        match cmd {
+            SpeechCmd::Speak(text) => {
+                end(&mut now);
+                now = Command::new(&exe).arg("--stdin").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
+                if let Some(mut pipe) = now.as_mut().and_then(|c| c.stdin.take()) {
+                    // Long texts fill the pipe: write from a helper, so Stop still works.
+                    std::thread::spawn(move || {
+                        let _ = pipe.write_all(text.as_bytes());
+                    });
+                }
+            },
+            SpeechCmd::Pause => signal(&now, libc::SIGSTOP),
+            SpeechCmd::Resume => signal(&now, libc::SIGCONT),
+            SpeechCmd::Stop => end(&mut now),
+        }
+    }
+}
 
 pub fn speak(text: String) {
     let text: String = text.chars().take(30_000).collect();
@@ -153,10 +191,48 @@ pub fn snip(video: bool) {
     }
 }
 
+/// Linux: the desktop's own capture tool. Returns quietly if there is none.
 #[cfg(not(target_os = "windows"))]
-pub fn snip(_video: bool) {}
+pub fn snip(video: bool) {
+    let tools: &[(&str, &[&str])] = if video {
+        &[
+            ("omarchy-capture-screenrecording", &[]),
+            ("omarchy-cmd-screenrecord", &[]),
+            ("spectacle", &["-R", "r"]),
+            ("kooha", &[]),
+        ]
+    } else {
+        &[
+            ("omarchy-capture-screenshot", &[]),
+            ("omarchy-cmd-screenshot", &[]),
+            ("hyprshot", &["-m", "region"]),
+            ("spectacle", &["-r"]),
+            ("gnome-screenshot", &["-a"]),
+            ("flameshot", &["gui"]),
+            ("xfce4-screenshooter", &["-r"]),
+        ]
+    };
+    for (name, args) in tools {
+        if let Some(p) = crate::desktop::externals::on_path(name) {
+            let _ = std::process::Command::new(p).args(*args).spawn();
+            return;
+        }
+    }
+    log::warn!("Luzzu: no screen capture tool found");
+}
 
-/// Open a folder or file with the normal Windows program.
+/// Open a folder or file with the system's normal program.
 pub fn open_path(path: &std::path::Path) {
-    let _ = std::process::Command::new("explorer").arg(path).spawn();
+    let opener = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    let _ = std::process::Command::new(opener).arg(path).spawn();
+}
+
+/// Show a file in the file manager.
+pub fn show_in_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    #[cfg(not(windows))]
+    if let Some(dir) = path.parent() {
+        open_path(dir);
+    }
 }
