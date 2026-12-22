@@ -1,0 +1,8 @@
+# Whisper (Luzzu's mic) speed: build whisper.cpp optimised, with fast maths that
+# almost every PC since 2013 has (AVX2), not tied to the PC that builds it.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"

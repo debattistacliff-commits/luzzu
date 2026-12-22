@@ -1,0 +1,186 @@
+﻿[package]
+name = "servoshell"
+build = "build.rs"
+version = "0.9.0"
+authors = ["The Servo Project Developers"]
+license = "MPL-2.0"
+edition = "2024"
+publish = false
+rust-version = "1.88.0"
+repository = "https://github.com/servo/servo"
+description = "A component of the servo web-engine."
+
+[lib]
+name = "servoshell"
+path = "lib.rs"
+bench = false
+
+[[bin]]
+name = "servoshell"
+path = "main.rs"
+bench = false
+
+
+
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Media_Speech", "Win32_Globalization", "Foundation", "Media_SpeechRecognition", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory", "Win32_UI_Input_KeyboardAndMouse", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_Security_Cryptography", "Win32_Foundation"] }
+libloading = "0.8"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1" }
+
+[package.metadata.winresource]
+FileDescription = "ServoShell"
+LegalCopyright = "Â© The Servo Project Developers"
+OriginalFilename = "servoshell.exe"
+ProductName = "ServoShell"
+
+[features]
+# Don't add new features to `default` directly. Add to `default_base` instead.
+default = ["default_base", "media-gstreamer"]
+# Feature groups:
+# Base default features, without GStreamer media support.
+default_base = [
+    "bundled",
+    "default_web_features",
+    "default_tooling",
+    "jemalloc",
+    "harfrust",
+    "max_log_level",
+    "multiprocess",
+    "js_jit",
+]
+# Enable jemalloc on platforms that support it (not OHOS and not Windows).
+jemalloc = ["servo-allocator/use-jemalloc"]
+# Default web features should be kept in sync with the list in servo/Cargo.toml.
+# We also need to enable our own features, since we also have `cfg` gated code here.
+default_web_features = ["servo/default_web_features", "gamepad", "webgpu", "webgl", "webxr"]
+default_tooling = ["servo/default_tooling", "devtools"]
+# Bundle required resources in the binary.
+bundled = ["servo/bundled"]
+
+## Individual features below this line
+baked-in-resources = ["servo/baked-in-resources"]
+bundled_freetype = ["servo/bundled_freetype"]
+crown = ["servo/crown"]
+debugmozjs = ["servo/debugmozjs"]
+devtools = ["servo/devtools"]
+gamepad = ["servo/gamepad"]
+harfrust = ["servo/harfrust"]
+harfbuzz = ["servo/harfbuzz"]
+jitspew = ["servo/jitspew"]
+js_backtrace = ["servo/js_backtrace"]
+js_jit = ["servo/js_jit"]
+max_log_level = ["log/release_max_level_info"]
+media-gstreamer = ["servo/media-gstreamer"]
+multiprocess = ["servo/multiprocess"]
+native-bluetooth = ["servo/native-bluetooth"]
+profilemozjs = ["servo/profilemozjs"]
+subtlecrypto = ["servo/subtlecrypto"]
+tracing = ["dep:tracing", "dep:tracing-subscriber", "servo/tracing"]
+tracing-hitrace = ["tracing", "dep:hitrace"]
+tracing-perfetto = ["tracing", "dep:tracing-perfetto"]
+vello = ["servo/vello"]
+webgl_backtrace = ["servo/webgl_backtrace"]
+webgl = ["servo/webgl"]
+webgpu = ["servo/webgpu"]
+webxr = ["servo/webxr"]
+
+[dependencies]
+adblock = "0.13"
+sysinfo = "0.37"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde = { version = "1", features = ["derive"] }
+accesskit = { version = "0.24.0", features = ["serde"] }
+bpaf = { version = "0.9.26", features = ["derive"] }
+cfg-if = { version = "1.0.4" }
+crossbeam-channel = { version = "0.5" }
+dpi = { version = "0.1" }
+euclid = { version = "0.22" }
+flate2 = { version = "1.1" }
+hitrace = { version = "0.2.0", features = ["api-19", "tracing-rs"], optional = true }
+image = { version = "0.25", features = ["bmp", "gif", "ico", "jpeg", "png", "rayon", "webp"], default-features = false }
+keyboard-types = { version = "0.8.3", features = ["serde", "webdriver"] }
+libc = { version = "0.2" }
+log = { version = "0.4.32" }
+mime_guess = { version = "2.0.5" }
+raw-window-handle = { version = "0.6" }
+rustls = { version = "0.23", features = ["aws-lc-rs", "logging", "std", "tls12"], default-features = false }
+servo = { version = "=0.9.0", features = ["background_hang_monitor", "bluetooth", "geolocation", "testbinding"], default-features = false }
+tokio = { version = "1" }
+tracing = { version = "0.1.44", optional = true }
+tracing-perfetto = { version = "0.1.5", optional = true }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"], optional = true }
+url = { version = "2.5" }
+webdriver_server = { package = "servo-webdriver-server", version = "=0.9.0" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = { version = "0.15" }
+jni = { version = "0.22" }
+# https://github.com/servo/servo/issues/32175
+# By default Android enforce the tagged pointers feature, which does not work well with mozjs.
+# Like Gecko, replace the system allocator with jemalloc.
+servo-allocator = { version = "=0.9.0", features = ["use-jemalloc"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+backtrace = { version = "0.3" }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+env_filter = { version = "0.1.4" }
+euclid = { version = "0.22" }
+hilog = { version = "0.2.2" }
+# force inprocess until we add multi-process support for ohos
+ipc-channel = { version = "0.23", features = ["force-inprocess"] }
+napi-derive-ohos = { version = "1.2.0" }
+napi-ohos = { version = "1.2.0" }
+ohos-abilitykit-sys = { version = "0.1.6", features = ["api-14"] }
+ohos-deviceinfo = { version = "0.1.0" }
+ohos-ime = { version = "0.4.2" }
+ohos-ime-sys = { version = "0.2.4" }
+ohos-vsync = { version = "0.1.3" }
+ohos-window-sys = { version = "0.1.7" }
+ohos-sys-opaque-types = { version = "0.1.7" }
+ohos-window-manager-sys = { version = "0.1", features = ["api-14"] }
+memmap2 = { version = "0.9.10" }
+xcomponent-sys = { version = "0.4.0", features = ["api-20", "keyboard-types"] }
+
+[target.'cfg(any(target_os = "android", target_env = "ohos"))'.dependencies]
+nix = { version = "0.30", features = ["fs"] }
+serde_json = { version = "1.0" }
+servo-base = { version = "=0.9.0" }
+surfman = { version = "0.14.0", features = ["sm-angle-default"] }
+
+[target.'cfg(not(any(target_os = "android", target_env = "ohos")))'.dependencies]
+dirs = { version = "7.0" }
+sha2 = { version = "0.10" }
+egui = { version = "0.34.3" }
+egui-winit = { version = "0.34.3", features = ["accesskit", "clipboard", "wayland"], default-features = false }
+egui_glow = { version = "0.34.3", features = ["winit"] }
+gilrs = { version = "0.11.1" }
+glow = { version = "0.17.0" }
+headers = { version = "0.4" }
+itertools = { version = "0.15" }
+rfd = { version = "0.18.0" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Luzzu's own mic: record (cpal) and speech-to-text on this PC (whisper.cpp).
+cpal = "0.18"
+# Checks the digital stamp on Luzzu updates.
+ed25519-dalek = "3"
+whisper-rs = "0.16"
+serde_json = { version = "1.0" }
+# For optional feature servo-allocator/use-jemalloc and servo-allocator/allocation-tracking
+servo-allocator = { version = "=0.9.0" }
+surfman = { version = "0.14.0", features = ["sm-x11"] }
+winit = { version = "0.30.13" }
+
+[target.'cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))'.dependencies]
+signal-hook-registry = { version = "1.4.8" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+servo = { version = "=0.9.0", features = ["no-wgl"], default-features = false }
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_System_Console"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mach2 = { version = "0.7" }

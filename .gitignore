@@ -1,0 +1,21 @@
+# Build output
+/target/
+*.log
+*.pdb
+
+# Made on each PC while Luzzu runs (theme files, people's own pictures)
+/resources/resource_protocol/theme.css
+/resources/resource_protocol/theme.js
+/resources/resource_protocol/wallpaper_mine_*.jpg
+
+# Never upload keys, passwords or personal settings
+*.pem
+*.key
+*.pfx
+.env
+settings.json
+LuzzuSigning/
+
+# Release packages are built, not stored
+/dist/
+*.zip
