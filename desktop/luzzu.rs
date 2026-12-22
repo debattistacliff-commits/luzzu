@@ -739,6 +739,18 @@ impl Favorites {
 /// Windows and GStreamer where it is, so sound and video work without setup.
 pub fn setup_media_env() {
     let Ok(exe) = std::env::current_exe() else { return };
+    // Release package: GStreamer's DLLs sit next to Luzzu.exe, its plugins in gst-plugins\.
+    if let Some(dir) = exe.parent() {
+        let plugins = dir.join("gst-plugins");
+        if plugins.is_dir() {
+            // SAFETY: called first thing in main, before any other threads start.
+            unsafe {
+                std::env::set_var("GST_PLUGIN_PATH", &plugins);
+                std::env::set_var("GST_PLUGIN_SYSTEM_PATH", &plugins);
+            }
+            return;
+        }
+    }
     for dir in exe.ancestors().skip(1) {
         for lib in [dir.join("media").join("gst").join("Library"), dir.join("gstreamer")] {
             let bin = lib.join("bin");

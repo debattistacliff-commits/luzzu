@@ -466,6 +466,9 @@ impl LuzzuUi {
                 ctx.request_repaint_after(Duration::from_millis(500));
             }
         }
+        for e in self.edges.values() {
+            e.ensure_loaded();
+        }
         EDGE_TITLES.with(|m| {
             let mut m = m.borrow_mut();
             m.clear();

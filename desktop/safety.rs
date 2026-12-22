@@ -161,7 +161,15 @@ fn update_extensions() {
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|age| age < Duration::from_secs(7 * 24 * 3600));
-    if recent {
+    // New installs: get uBlock Origin Lite (ad blocker for the Edge part) from the
+    // Chrome Web Store, checked by Windows Defender like every update.
+    let ubol = root.join("ubol");
+    let fresh = !ubol.join("manifest.json").exists();
+    if fresh {
+        let _ = std::fs::create_dir_all(&ubol);
+        let _ = std::fs::write(ubol.join("luzzu-store-id.txt"), "ddkjiahejlhfcafbddmgiahcphecmpfh");
+    }
+    if recent && !fresh {
         return;
     }
     let Ok(list) = std::fs::read_dir(&root) else { return };

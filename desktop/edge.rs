@@ -130,6 +130,9 @@ pub struct EdgeView {
     visible: bool,
     /// Picture of the page, shown while Edge is hidden behind a Luzzu panel.
     snap: std::rc::Rc<RefCell<Option<Vec<u8>>>>,
+    /// The page this tab was opened for, and when it was last asked for (see `ensure_loaded`).
+    want: String,
+    asked: std::cell::Cell<(std::time::Instant, u8)>,
 }
 
 impl EdgeView {
@@ -187,9 +190,28 @@ impl EdgeView {
             last_bounds: RECT::default(),
             visible: true,
             snap: Default::default(),
+            want: url.to_owned(),
+            asked: std::cell::Cell::new((std::time::Instant::now(), 0)),
         };
         view.navigate(url);
         Ok(view)
+    }
+
+    /// The first Edge tab after start-up sometimes drops its first page (while Edge is
+    /// still loading its extensions) and stays on about:blank. Ask again, up to 3 times.
+    pub fn ensure_loaded(&self) {
+        let (at, tries) = self.asked.get();
+        if tries >= 3 || at.elapsed() < std::time::Duration::from_secs(3) {
+            return;
+        }
+        let now = self.url();
+        if now.is_empty() || now == "about:blank" {
+            log::warn!("Edge tab still empty, loading {} again", self.want);
+            self.navigate(&self.want.clone());
+            self.asked.set((std::time::Instant::now(), tries + 1));
+        } else {
+            self.asked.set((at, 3)); // loaded: stop checking
+        }
     }
 
     pub fn navigate(&self, url: &str) {
