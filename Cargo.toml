@@ -182,5 +182,9 @@ signal-hook-registry = { version = "1.4.8" }
 servo = { version = "=0.9.0", features = ["no-wgl"], default-features = false }
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_System_Console"] }
 
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
+# Lists microphones by name through PulseAudio or PipeWire (falls back to ALSA).
+cpal = { version = "0.18", features = ["pulseaudio"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 mach2 = { version = "0.7" }

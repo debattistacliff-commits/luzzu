@@ -347,12 +347,22 @@ fn pc_language() -> &'static str {
     // Linux: LANG is like "mt_MT.UTF-8".
     #[cfg(not(windows))]
     {
-        let lang = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default();
+        let set = |v: &str| std::env::var(v).ok().filter(|l| !l.is_empty() && !l.starts_with('C') && l != "POSIX");
+        let lang = set("LC_ALL").or_else(|| set("LANG")).or_else(|| {
+            // Started without a language: ask the system's own setting.
+            let conf = std::fs::read_to_string("/etc/locale.conf").or_else(|_| std::fs::read_to_string("/etc/default/locale")).ok()?;
+            conf.lines().find_map(|l| l.strip_prefix("LANG=")).map(|l| l.trim_matches('"').to_owned())
+        }).unwrap_or_default();
         ["en", "it", "mt", "fr", "de", "es", "pt", "nl", "pl", "el", "tr", "ar"]
             .into_iter()
             .find(|l| lang.starts_with(l))
             .unwrap_or("auto")
     }
+}
+
+/// Where real sound begins (a sleeping microphone sends exact zeros).
+fn first_sound(samples: &[f32]) -> Option<usize> {
+    samples.iter().position(|x| x.abs() > 1e-6)
 }
 
 /// Record one thing said: starts when you talk, ends after a short pause.
@@ -396,12 +406,25 @@ fn record_once() -> Result<Option<Vec<f32>>, String> {
     };
     stream.play().map_err(|e| format!("The microphone could not start ({e})."))?;
     note(&format!("recording from: {name} ({rate} Hz)"));
+
+    // Some microphones send pure silence for a second or two while they wake up. Speaking then
+    // is lost, and it spoils the noise level below: only say "speak now" once sound arrives.
+    let step = (rate / 10).max(1);
+    *STAGE.lock().unwrap() = "Waking up the microphone…";
+    let opened = std::time::Instant::now();
+    let mut awake = None;
+    while awake.is_none() && opened.elapsed().as_millis() < 4000 && !STOP.load(Ordering::Relaxed) {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        awake = first_sound(&buf.lock().unwrap());
+    }
+    let start = awake.unwrap_or_else(|| buf.lock().unwrap().len());
+    let slept = start > step;
+    note(&format!("mic awake after {} ms", opened.elapsed().as_millis()));
     *STAGE.lock().unwrap() = "🎤 Listening… speak now";
 
     // Simple voice detection on 100 ms pieces.
-    let step = (rate / 10).max(1);
     let started = std::time::Instant::now();
-    let (mut pos, mut floor, mut talking, mut silent, mut first_voice) = (0usize, 0.0f32, false, 0u32, None::<usize>);
+    let (mut pos, mut floor, mut talking, mut silent, mut first_voice) = (start, 0.0f32, false, 0u32, None::<usize>);
     loop {
         std::thread::sleep(std::time::Duration::from_millis(50));
         if STOP.load(Ordering::Relaxed) {
@@ -412,15 +435,19 @@ fn record_once() -> Result<Option<Vec<f32>>, String> {
             let piece = &v[pos..pos + step];
             let rms = (piece.iter().map(|x| x * x).sum::<f32>() / step as f32).sqrt();
             pos += step;
-            if pos <= step * 3 {
+            if pos <= start + step * 3 {
                 floor = floor.max(rms);
+                if slept {
+                    // The first sound may already be the voice, not the room.
+                    floor = floor.min(0.008);
+                }
                 continue;
             }
             let loud = rms > (floor * 2.5).max(0.006);
             if loud {
                 if !talking {
                     talking = true;
-                    first_voice = Some(pos.saturating_sub(step * 4));
+                    first_voice = Some(pos.saturating_sub(step * 4).max(start));
                 }
                 silent = 0;
             } else if talking {
@@ -439,6 +466,10 @@ fn record_once() -> Result<Option<Vec<f32>>, String> {
         }
     }
     drop(stream);
+    if awake.is_none() && !STOP.load(Ordering::Relaxed) && first_sound(&buf.lock().unwrap()).is_none() {
+        note("no sound at all from this mic");
+        return Err("This microphone gives no sound. Choose another one in Settings, General.".into());
+    }
     let Some(from) = first_voice else {
         note("heard nothing");
         return Ok(None);
@@ -550,6 +581,8 @@ pub fn mic_names() -> Vec<String> {
             .input_devices()
             .map(|it| it.filter_map(|d| d.description().ok().map(|n| n.name().to_string())).collect())
             .unwrap_or_default();
+        // Linux also lists the speakers' own sound; that is not a microphone.
+        names.retain(|n| !n.starts_with("Monitor of "));
         names.sort();
         names.dedup();
         names
@@ -616,5 +649,15 @@ fn note(what: &str) {
     let Some(dir) = dirs::config_dir() else { return };
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("Luzzu").join("mic.log")) {
         let _ = writeln!(f, "{} {what}", chrono::Local::now().format("%H:%M:%S"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn finds_where_the_mic_wakes_up() {
+        assert_eq!(super::first_sound(&[0.0; 50]), None);
+        assert_eq!(super::first_sound(&[0.0, 0.0, 0.01, 0.0]), Some(2));
+        assert_eq!(super::first_sound(&[-0.02]), Some(0));
     }
 }

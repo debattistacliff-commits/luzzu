@@ -61,7 +61,8 @@ impl App {
     ) -> Self {
         let initial_url = get_default_url(
             servo_shell_preferences.url.as_deref(),
-            env::current_dir().unwrap(),
+            // The folder Luzzu was started from may be gone.
+            env::current_dir().unwrap_or_else(|_| env::temp_dir()),
             |path| fs::metadata(path).is_ok(),
             &servo_shell_preferences,
         );
