@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 /* Luzzu user interface: top bar, tab cards, comfort light, settings. */
 
 use std::cell::RefCell;
@@ -2933,7 +2937,7 @@ impl LuzzuUi {
                         _ => {
                             ui.label(body_text("Luzzu: a light browser made in Malta, on the Servo engine.", pal));
                             ui.add_space(8.0);
-                            ui.label(body_text(&format!("Version {}", env!("CARGO_PKG_VERSION")), pal));
+                            ui.label(body_text(&format!("Luzzu {} · Servo {}", crate::desktop::update::VERSION, env!("CARGO_PKG_VERSION")), pal));
                             ui.label(body_text("Built to use little memory and energy.", pal));
                         },
                     }

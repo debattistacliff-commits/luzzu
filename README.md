@@ -126,9 +126,25 @@ please open an [issue](../../issues). Every suggestion is read.
 
 ## Privacy
 
-Luzzu has no account and no analytics, and sends nothing about you to its maker. The weather
-asks ipinfo.io for your rough location and Open-Meteo for the forecast. Settings stay on your PC
-in `%APPDATA%\Luzzu`.
+Luzzu has no account and no analytics, and sends nothing about you to its maker.
+Apart from the websites you visit, it connects to:
+
+- **ipinfo.io** (rough location) and **Open-Meteo** (forecast) for the weather on the new tab
+- each site's own address, to fetch its logo for tabs and favourites
+- the public lists of dangerous sites (URLhaus, Phishing Army), once a day
+- the Chrome Web Store, to install and update uBlock Origin Lite for the Edge part
+- Hugging Face, once, to download Whisper's speech model the first time you use the mic
+- only if you turn them on: the AI helper's service (Anthropic or OpenAI, with your own key),
+  and the family filter lists for the child lock
+
+Your voice stays on your PC. Settings stay in `%APPDATA%\Luzzu`.
+
+## Thanks
+
+Luzzu stands on the work of others: [Servo](https://servo.org), [egui](https://github.com/emilk/egui),
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp), [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home),
+[EasyList](https://easylist.to), [URLhaus](https://urlhaus.abuse.ch), [Phishing Army](https://phishing.army),
+[GStreamer](https://gstreamer.freedesktop.org) and Microsoft WebView2.
 
 ## Licence
 

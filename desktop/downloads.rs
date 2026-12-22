@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 //! Luzzu downloads (Servo tabs; Edge tabs use Edge's own downloads).
 //! Every file is checked before it is called safe:
 //! 1. Windows marks it as "from the internet" (Windows then warns before running it).

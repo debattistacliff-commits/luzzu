@@ -2,13 +2,13 @@
 name = "servoshell"
 build = "build.rs"
 version = "0.9.0"
-authors = ["The Servo Project Developers"]
+authors = ["Luzzu contributors", "The Servo Project Developers"]
 license = "MPL-2.0"
 edition = "2024"
 publish = false
 rust-version = "1.88.0"
-repository = "https://github.com/servo/servo"
-description = "A component of the servo web-engine."
+repository = "https://github.com/debattistacliff-commits/luzzu"
+description = "Luzzu, a small web browser for Windows built on Servo (based on servoshell)."
 
 [lib]
 name = "servoshell"
