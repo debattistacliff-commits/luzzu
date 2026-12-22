@@ -14,48 +14,71 @@ Luzzu is named after the colourful Maltese fishing boat. It is a personal projec
 an idea, building a browser that is light, easy to use and nice to look at.
 
 > **Status: early.** Luzzu works well for everyday browsing, but it is young. Some websites do not
-> work in Servo yet; for those, Luzzu can open the page with Microsoft Edge's engine instead (see below).
-
-## See it working
+> work in Servo yet; for those, Luzzu opens the page with Microsoft Edge's engine instead.
 
 <p align="center">
   <img src="docs/images/demo.gif" width="640" alt="Short demo of Luzzu">
+  <br>
+  <a href="docs/luzzu-demo.mp4">Watch the 70-second demo (no sound)</a>
 </p>
 
-A 70-second silent demo (search, the on-screen keyboard, site logos, choosing the engine,
-Comfort light, moving the tabs to any side, and themes): [docs/luzzu-demo.mp4](docs/luzzu-demo.mp4)
+## Features
 
-## What it does
+### Themes and new tab
 
-- **Two engines in one window.** Most pages run in Servo, which is light on memory. Sites Servo
-  cannot handle yet (YouTube, Netflix) open with the Edge engine (WebView2), in the same tab bar.
-  Bank, login and payment pages also open with Edge, for its extra security.
-- **Picture themes with moving lights.** Valletta Lights, Digital Wave, Mediterranean Night,
-  Electric Harbour and more. People can make their own theme from any picture and share it as a file.
-- **A new tab page** with a clock (12 or 24 hours), the local weather, a greeting, and your
-  favourite sites shown with their real logos.
-- **Voice search.** Click the mic and speak. Speech is turned into text **on your PC** with Whisper;
-  your voice is never sent anywhere.
-- **Comfort light** to rest your eyes: warmer colours, a soft glow round the edges, bigger text,
-  and it can switch on by itself in the evening.
-- **Tabs on any side**: top, left, right or bottom.
-- **An on-screen keyboard** with emoji and colour themes, for touch screens or PCs without a keyboard.
-- **Blocks ads and trackers.** Built-in lists in Servo, and uBlock Origin Lite in the Edge part.
-- **Warns about dangerous sites.** Lists of known virus and scam sites (URLhaus, Phishing Army)
-  are downloaded and checked on your PC.
-- **"Open this page with…"** any other browser or player you have installed (Firefox, Chrome, VLC),
-  shown with their own logos.
+Picture themes with moving lights in the top bar and on the new tab page: Valletta Lights,
+Digital Wave, Mediterranean Night, Electric Harbour and more. Anyone can make their own theme
+from a picture and share it as a file.
 
-## Pictures
+The new tab has a clock (12 or 24 hours), the weather, a greeting, and a ring of favourite sites
+with their real logos. Turn the ring with the mouse wheel, or drag sites where you like.
+Tabs can sit at the top, left, right or bottom.
 
-| | |
+| ![Themes in Settings](docs/images/themes-settings.png) | ![Digital Wave](docs/images/newtab-wave.png) | ![Mediterranean Night](docs/images/newtab-medi.png) |
+|---|---|---|
+
+### Tools wheel
+
+The eye button in the address bar opens a wheel of tools. Right-click any of them to pin it on screen.
+
+- Read the page aloud, pause and stop
+- Magnifying lens, bigger or smaller text, reading ruler
+- Comfort light
+- Screenshot, cut a part of the screen, record the screen
+- Speak instead of typing (voice is turned into text on your PC with Whisper, never sent anywhere)
+
+<p align="center"><img src="docs/images/tools-wheel.png" width="600" alt="Luzzu tools wheel"></p>
+
+### Music and video
+
+When a tab plays music or video, a music button appears in the top bar: see what is playing, skip,
+pause, change the volume, or jump to that tab.
+
+Sites Servo cannot play yet, like YouTube and Netflix, open with the Edge engine in the same tab bar.
+The engine button lets you switch any tab, or open the page in another program you have
+(Firefox, Chrome, VLC), each shown with its own logo.
+
+| ![Music controls](docs/images/now-playing.png) | ![Open this page with](docs/images/open-with.png) |
 |---|---|
-| ![Digital Wave theme](docs/images/newtab-wave.png) | ![Mediterranean Night theme](docs/images/newtab-medi.png) |
-| Digital Wave theme | Mediterranean Night theme |
-| ![On-screen keyboard](docs/images/keyboard.png) | ![Open this page with](docs/images/open-with.png) |
-| On-screen keyboard | Choose the engine, or another program |
-| ![YouTube in the Edge engine](docs/images/youtube-edge.png) | ![Dangerous site stopped](docs/images/danger.png) |
-| YouTube opens with the Edge engine | A known scam site, stopped |
+
+### Easy on the eyes, easy to type
+
+Comfort light makes colours warmer, adds a soft glow round the edges, changes the text size,
+and can switch on by itself in the evening. An on-screen keyboard with emoji and colour themes
+helps on touch screens or PCs without a keyboard.
+
+| ![Comfort light](docs/images/comfort-light.png) | ![On-screen keyboard](docs/images/keyboard.png) |
+|---|---|
+
+### Safety
+
+- Ads and trackers are blocked (built-in lists in Servo, uBlock Origin Lite in the Edge part).
+- Known virus and scam sites are stopped with a warning. The lists (URLhaus, Phishing Army)
+  are downloaded and checked on your PC.
+- Bank, login and payment pages open with the Edge engine, for its extra security.
+- Downloads are checked with Windows Defender.
+
+<p align="center"><img src="docs/images/danger.png" width="520" alt="A dangerous site stopped"></p>
 
 ## Install (Windows 10 and 11)
 
@@ -71,43 +94,32 @@ The first time you use the mic, Luzzu downloads Whisper's speech model (about 15
 
 ## Build from source
 
-You need:
-
-- [Rust](https://rustup.rs) (stable)
-- [LLVM](https://github.com/llvm/llvm-project/releases) (for `libclang`)
-- [GStreamer 1.28](https://gstreamer.freedesktop.org/download/) for MSVC 64-bit, runtime **and** development files
-
-Then:
+You need [Rust](https://rustup.rs), [LLVM](https://github.com/llvm/llvm-project/releases) (for `libclang`)
+and [GStreamer 1.28](https://gstreamer.freedesktop.org/download/) for MSVC 64-bit (runtime and development files). Then:
 
 ```bat
 set GSTREAMER_DIR=C:\gstreamer\1.0\msvc_x86_64
 build.bat
 ```
 
-The program is built at `target\release\servoshell.exe`.
-
 ## How it is made
 
-- **Servo 0.9** (from crates.io) is the main web engine. Luzzu started from Servo's own
-  example browser, *servoshell*, and grew from there.
-- **egui** draws the whole browser interface: tabs, bars, menus, settings and themes.
-- **WebView2** (the Edge engine) is used for sites Servo cannot show yet, and for bank and login pages.
-- **whisper.cpp** (through `whisper-rs`) does speech-to-text on the PC, and **cpal** records the mic.
-- The new tab page is plain HTML, CSS and JavaScript in `resources/resource_protocol/`.
+- **Servo 0.9** is the main web engine. Luzzu started from Servo's example browser, *servoshell*.
+- **egui** draws the browser itself: tabs, bars, menus, settings and themes.
+- **WebView2** (the Edge engine) shows the sites Servo cannot show yet.
+- **whisper.cpp** (through `whisper-rs`) turns speech into text on the PC.
 - Most of the code was written with the help of an AI coding assistant (Claude), guided and tested step by step.
 
-## What does not work yet
+## Not working yet
 
 - Some websites do not display correctly in Servo. Use the engine button to switch that tab to Edge.
-- Video calls (WebRTC) are off in the Servo part until the needed GStreamer plugin is bundled.
+- Video calls are off in the Servo part for now.
 - Emoji show in black and white in Servo.
-- Automatic updates are prepared but switched off for now. Check the Releases page for new versions.
-- Windows only for now. Linux and Android may come later.
+- Automatic updates are prepared but switched off. Check the Releases page for new versions.
 
 ## What's next
 
-Luzzu is still growing. More features are planned, such as music and video controls from the top bar,
-Linux and Android versions, and an installer with automatic updates.
+More features are on the way, including Linux and Android versions and automatic updates.
 
 **Ideas are welcome.** If you would like a feature, find a problem, or just want to say what you think,
 please open an [issue](../../issues). Every suggestion is read.
@@ -115,10 +127,10 @@ please open an [issue](../../issues). Every suggestion is read.
 ## Privacy
 
 Luzzu has no account and no analytics, and sends nothing about you to its maker. The weather
-asks ipinfo.io for your rough location and Open-Meteo for the forecast. The blocklists are
-downloaded from their public sources. Settings stay on your PC in `%APPDATA%\Luzzu`.
+asks ipinfo.io for your rough location and Open-Meteo for the forecast. Settings stay on your PC
+in `%APPDATA%\Luzzu`.
 
 ## Licence
 
-Luzzu is released under the [Mozilla Public License 2.0](LICENSE), the same as Servo.
-The ad-block lists in `adblock/` come from [EasyList](https://easylist.to) and keep their own licence.
+[Mozilla Public License 2.0](LICENSE), the same as Servo. The ad-block lists in `adblock/` come from
+[EasyList](https://easylist.to) and keep their own licence.
