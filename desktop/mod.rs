@@ -37,7 +37,7 @@ pub(crate) mod edge;
 #[cfg(windows)]
 pub(crate) mod vlc;
 #[cfg(not(windows))]
-#[path = "vlc_other.rs"]
+#[path = "vlc_linux.rs"]
 pub(crate) mod vlc;
 pub(crate) mod headed_window;
 mod headless_window;

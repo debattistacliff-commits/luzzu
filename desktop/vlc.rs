@@ -131,6 +131,9 @@ pub struct VlcView {
     pub page: String,
     pub stream: String,
     paused: bool,
+    paused_at: std::time::Instant,
+    /// Stopped instead of paused (live TV).
+    halted: bool,
     pub volume: i32,
     started: std::time::Instant,
     pub tries_left: u8,
@@ -196,6 +199,8 @@ impl VlcView {
                 page: page.to_owned(),
                 stream: stream.to_owned(),
                 paused: false,
+                paused_at: std::time::Instant::now(),
+                halted: false,
                 volume: 100,
                 started: std::time::Instant::now(),
                 tries_left: 0,
@@ -228,7 +233,29 @@ impl VlcView {
     pub fn toggle_pause(&mut self) {
         if let Some(api) = api() {
             self.paused = !self.paused;
-            unsafe { (api.set_pause)(self.player, self.paused as c_int) };
+            if self.paused {
+                self.paused_at = std::time::Instant::now();
+            }
+            unsafe {
+                if self.halted && !self.paused {
+                    self.halted = false;
+                    self.started = std::time::Instant::now();
+                    (api.play)(self.player);
+                } else {
+                    (api.set_pause)(self.player, self.paused as c_int);
+                }
+            }
+        }
+    }
+
+    /// VLC cannot pause most live TV and just plays on. Then stop it; Play goes back to live.
+    /// Call now and then.
+    pub fn upkeep(&mut self) {
+        if self.paused && !self.halted && self.paused_at.elapsed().as_millis() > 600 && self.is_playing() &&
+            let Some(api) = api()
+        {
+            self.halted = true;
+            unsafe { (api.stop)(self.player) };
         }
     }
 
@@ -248,6 +275,7 @@ impl VlcView {
             2 => "Loading…",
             3 => "Playing",
             4 => "Paused",
+            5 if self.halted => "Paused",
             5 => "Stopped",
             6 => "Ended",
             7 => "Could not play this stream",

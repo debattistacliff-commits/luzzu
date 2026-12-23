@@ -95,6 +95,14 @@
   #weather .wi { font-size: 30px; }
   #fmt { font-size: 12px; opacity: .6; margin-top: 6px; cursor: pointer; }
   /* Night: darker picture, a moon and stars */
+  /* Narrow window: a small clock that stays clear of the ring. */
+  @media (max-width: 700px) {
+    .clockcard { left: 14px; top: 12px; max-width: 120px; }
+    #clock { font-size: 26px; }
+    #clock small { font-size: 12px; margin-left: 3px; }
+    #date { font-size: 12px; margin-top: 3px; }
+    .clockcard > :not(#clock):not(#date) { display: none; }
+  }
   .night { position: absolute; inset: 0; z-index: 1; pointer-events: none; display: none;
     background: linear-gradient(to bottom, rgba(2,6,28,.62), rgba(2,6,28,.35)); }
   body.isnight .night { display: block; }

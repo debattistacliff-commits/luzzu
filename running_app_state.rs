@@ -807,7 +807,7 @@ impl WebViewDelegate for RunningAppState {
             .url()
             .map(|u| u.to_string())
             .unwrap_or_else(|| request.url.as_str().to_owned());
-        crate::desktop::externals::note_request(&page, request.url.as_str(), kind == "media");
+        crate::desktop::externals::note_request(&page, request.url.as_str(), &format!("{:?}", request.destination));
         if crate::desktop::luzzu::should_block(request.url.as_str(), &page, kind) {
             let url = request.url.clone().into_url();
             load.intercept(servo::WebResourceResponse::new(url)).cancel();

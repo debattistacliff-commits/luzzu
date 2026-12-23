@@ -86,6 +86,20 @@ if [ -n "$missing" ] && [ "${LUZZU_SKIP_PACKAGES:-}" != 1 ]; then
     fi
 fi
 
+# Arch splits VLC in pieces; without these two, live TV has no picture. Only if VLC is here.
+if [ "${LUZZU_SKIP_PACKAGES:-}" != 1 ] && command -v pacman >/dev/null 2>&1 && pacman -Q vlc >/dev/null 2>&1 &&
+    ! pacman -Q vlc-plugin-ffmpeg vlc-plugin-dvb >/dev/null 2>&1; then
+    echo
+    echo "You have VLC. To watch live TV with it inside Luzzu, it needs two add-ons:"
+    echo "  sudo pacman -S --needed vlc-plugin-ffmpeg vlc-plugin-dvb"
+    printf "Run it now? [Y/n] "
+    read -r answer || answer=n
+    case $answer in
+        [nN]*) echo "Skipped." ;;
+        *) sudo pacman -S --needed vlc-plugin-ffmpeg vlc-plugin-dvb || echo "That did not finish; you can run it later." ;;
+    esac
+fi
+
 # 2. Copy Luzzu. A running copy keeps its old file until it is closed.
 echo "Installing Luzzu to $dest ..."
 mkdir -p "$dest"

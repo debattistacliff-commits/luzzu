@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 pub struct External {
     pub id: &'static str,
@@ -158,33 +159,76 @@ pub fn open(id: &str, url: &str) -> bool {
     let Some((_, path)) = installed().iter().find(|(e, _)| e.id == id) else {
         return false;
     };
-    std::process::Command::new(path).arg(url).spawn().is_ok()
+    let Ok(mut child) = std::process::Command::new(path).arg(url).spawn() else { return false };
+    // Linux keeps a closed program in its list until somebody asks how it ended.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    true
 }
 
 // ---------------------------------------------------------------- stream finder
 
-fn streams() -> &'static Mutex<HashMap<String, String>> {
-    static S: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+/// What kind of stream it is; the better one wins when a page has several.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+enum Kind {
+    /// A radio or a song.
+    Sound,
+    Video,
+    /// A live TV playlist.
+    Playlist,
+}
+
+struct Found {
+    url: String,
+    kind: Kind,
+    since: Instant,
+}
+
+fn streams() -> &'static Mutex<HashMap<String, Found>> {
+    static S: OnceLock<Mutex<HashMap<String, Found>>> = OnceLock::new();
     S.get_or_init(Default::default)
+}
+
+/// `destination` is what the page wants the file for: "Audio", "Video", "None"...
+fn stream_kind(url: &str, destination: &str) -> Option<Kind> {
+    let path = url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    let is = |exts: &[&str]| exts.iter().any(|e| path.ends_with(e));
+    if is(&[".m3u8", ".mpd"]) {
+        Some(Kind::Playlist)
+    } else if is(&[".mp3", ".aac", ".m4a", ".ogg", ".opus", ".pls", ".m3u"]) || destination == "Audio" {
+        Some(Kind::Sound)
+    } else if is(&[".mp4", ".webm"]) || destination == "Video" {
+        Some(Kind::Video)
+    } else {
+        None
+    }
 }
 
 /// Called for every file a page loads: remember audio/video streams so
 /// "Open in VLC" can get the real stream, not just the web page.
-pub fn note_request(page: &str, url: &str, is_media: bool) {
-    let path = url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
-    let stream_ext = [".m3u8", ".mpd", ".mp3", ".aac", ".m4a", ".ogg", ".opus", ".pls", ".m3u", ".mp4", ".webm"];
-    if is_media || stream_ext.iter().any(|e| path.ends_with(e)) {
-        let mut map = streams().lock().unwrap_or_else(|e| e.into_inner());
-        // Keep the first playlist found (.m3u8 beats its little pieces).
-        let keep = map.get(page).is_some_and(|old| old.contains(".m3u8") && !path.ends_with(".m3u8"));
-        if !keep {
-            map.insert(page.to_owned(), url.to_owned());
-        }
+pub fn note_request(page: &str, url: &str, destination: &str) {
+    let Some(kind) = stream_kind(url, destination) else { return };
+    let mut map = streams().lock().unwrap_or_else(|e| e.into_inner());
+    // A TV page can also have a radio player on it. Keep the best kind, and
+    // the first playlist found (it beats its little pieces).
+    let old = map.get(page);
+    if old.is_none_or(|o| kind > o.kind || (kind == o.kind && kind != Kind::Playlist)) {
+        let since = old.map_or_else(Instant::now, |o| o.since);
+        map.insert(page.to_owned(), Found { url: url.to_owned(), kind, since });
     }
 }
 
+/// The best stream found on a page so far.
 pub fn stream_for(page: &str) -> Option<String> {
-    streams().lock().ok()?.get(page).cloned()
+    streams().lock().ok()?.get(page).map(|f| f.url.clone())
+}
+
+/// The stream to start by itself: only sound waits a little, in case a picture follows.
+pub fn stream_ready(page: &str) -> Option<String> {
+    let map = streams().lock().ok()?;
+    let f = map.get(page)?;
+    (f.kind == Kind::Playlist || f.since.elapsed() > Duration::from_secs(6)).then(|| f.url.clone())
 }
 
 /// Forget the stream found on a page (to catch a fresh one on reload).
@@ -225,4 +269,22 @@ pub fn pick_reachable(stream: &str) -> String {
         }
     }
     stream.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tv_beats_the_radio_on_the_same_page() {
+        let page = "https://tv.example/live";
+        note_request(page, "https://radio.example:8203/stream", "Audio");
+        assert_eq!(stream_for(page).as_deref(), Some("https://radio.example:8203/stream"));
+        assert_eq!(stream_ready(page), None, "waits for a picture first");
+        note_request(page, "https://tv.example/a/playlist.m3u8?x=1", "None");
+        note_request(page, "https://tv.example/a/chunklist.m3u8", "None");
+        note_request(page, "https://radio.example:8203/stream", "Audio");
+        note_request(page, "https://tv.example/logo.png", "Image");
+        assert_eq!(stream_ready(page).as_deref(), Some("https://tv.example/a/playlist.m3u8?x=1"));
+    }
 }

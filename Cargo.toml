@@ -186,5 +186,9 @@ windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Syste
 # Lists microphones by name through PulseAudio or PipeWire (falls back to ALSA).
 cpal = { version = "0.18", features = ["pulseaudio"] }
 
+[target.'cfg(all(unix, not(any(target_os = "android", target_env = "ohos"))))'.dependencies]
+# Loads an installed VLC (desktop/vlc_linux.rs).
+libloading = "0.8"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 mach2 = { version = "0.7" }

@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// This Luzzu's version. Raise it for every release.
-pub const VERSION: &str = "0.1.2";
+pub const VERSION: &str = "0.1.3";
 
 /// Where releases are published ("" = not set up yet: no checks).
 pub const UPDATE_URL: &str = "";

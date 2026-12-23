@@ -439,7 +439,7 @@ impl LuzzuUi {
         if let Some((id, page, tries)) = self.vlc_refetch.clone() &&
             window.active_webview().is_some_and(|w| w.id() == id)
         {
-            if let Some(stream) = crate::desktop::externals::stream_for(&page) {
+            if let Some(stream) = crate::desktop::externals::stream_ready(&page) {
                 self.vlc_refetch = None;
                 self.play_in_vlc(window, &stream, &page);
                 if let Some(p) = self.vlc_pending.as_mut() {
@@ -519,7 +519,12 @@ impl LuzzuUi {
             let Some(host) = url.host_str().map(|h| h.trim_start_matches("www.").to_owned()) &&
             self.settings.external_sites.iter().any(|(h, p)| *h == host && p == "vlc") &&
             !self.handed_off.contains(url.as_str()) &&
-            let Some(stream) = crate::desktop::externals::stream_for(url.as_str())
+            crate::desktop::externals::stream_for(url.as_str()).is_some() &&
+            let Some(stream) = crate::desktop::externals::stream_ready(url.as_str()).or_else(|| {
+                // Only a radio so far: look again soon.
+                ctx.request_repaint_after(Duration::from_secs(1));
+                None
+            })
         {
             self.handed_off.insert(url.to_string());
             self.play_in_vlc(window, &stream, url.as_str());
@@ -642,6 +647,8 @@ impl LuzzuUi {
             }
         }
         let logo = self.logo(ui.ctx());
+        // Beside other windows Luzzu can be narrow: then the buttons get their own line.
+        let narrow = ui.available_width() < 880.0;
 
         // Row 1: logo, name, tabs (when on top), new tab.
         ui.horizontal(|ui| {
@@ -653,26 +660,31 @@ impl LuzzuUi {
                     .corner_radius(17.0),
             );
             ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new("Luzzu")
-                    .font(FontId::proportional(22.0))
-                    .strong()
-                    .color(pal.text),
-            );
-            ui.add_space(10.0);
+            if ui.available_width() > 600.0 {
+                ui.label(
+                    egui::RichText::new("Luzzu")
+                        .font(FontId::proportional(22.0))
+                        .strong()
+                        .color(pal.text),
+                );
+                ui.add_space(10.0);
+            }
             let (sep, _) = ui.allocate_exact_size(vec2(1.0, 28.0), Sense::hover());
             ui.painter().rect_filled(sep, 0.0, pal.border);
             ui.add_space(10.0);
 
             if self.settings.tab_place == TabPlace::Top {
+                // Leave room for the four buttons after the tabs.
+                let space = (ui.available_width() - 200.0).max(60.0);
+                let tab_width = (space / window.webviews().len().max(1) as f32 - 8.0).clamp(130.0, 210.0);
                 egui::ScrollArea::horizontal()
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .max_width(ui.available_width() - 110.0)
+                    .max_width(space)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             for (id, webview) in window.webviews() {
                                 let fav = favicons.get(&id).map(|(_, t)| *t).or_else(|| site_logo(ui.ctx(), &webview));
-                                tab_pill(ui, &pal, window, webview, fav);
+                                tab_pill(ui, &pal, window, webview, fav, tab_width);
                             }
                         });
                     });
@@ -768,75 +780,9 @@ impl LuzzuUi {
                 if r.clicked() {
                     self.toggle_popup(Popup::Settings, r.rect);
                 }
-                // Keep the address bar usable on small windows: drop extras first.
                 let room = ui.available_width();
-                if self.settings.show_stats {
-                    if room > 1060.0 {
-                        stat_chip(ui, &pal, "Speed", &self.stats.speed_text(), None);
-                    }
-                    let frac = (self.stats.memory_mb / 2048.0).clamp(0.02, 1.0) as f32;
-                    let r = stat_chip(ui, &pal, "Memory", &self.stats.memory_text(), Some(frac))
-                        .on_hover_text("Click to see what each engine uses");
-                    if r.clicked() {
-                        self.toggle_popup(Popup::Usage, r.rect);
-                    }
-                }
-                if let Some(t) = self.np.current.clone() {
-                    let art = self.np.art(ui.ctx());
-                    let r = now_playing_pill(ui, &pal, &t, art.as_ref(), room < 1180.0).on_hover_text(
-                        format!("{}\n{}\nClick for controls", t.title, t.artist),
-                    );
-                    if r.clicked() {
-                        self.toggle_popup(Popup::NowPlaying, r.rect);
-                    }
-                }
-                {
-                    let on_edge = self.active_edge(window).is_some();
-                    let chip_logo = if on_edge { crate::desktop::proglogos::edge(ui.ctx()) } else { Some(self.logo(ui.ctx())) };
-                    let r = engine_chip(ui, &pal, if on_edge { "Edge" } else { "Servo" }, on_edge, chip_logo)
-                        .on_hover_text("Engine for this tab: click to choose");
-                    if r.clicked() {
-                        self.toggle_popup(Popup::Engines, r.rect);
-                    }
-                }
-                let page = window
-                    .active_webview()
-                    .and_then(|w| w.url())
-                    .map(|u| u.to_string())
-                    .unwrap_or_default();
-                let count = luzzu::blocked_count(&page);
-                let r = icon_button(ui, &pal, Icon::Shield, true, self.settings.adblock)
-                    .on_hover_text(if self.settings.adblock {
-                        format!("Ad blocker on: {count} blocked on this page")
-                    } else {
-                        "Ad blocker off".to_owned()
-                    });
-                if self.settings.adblock && count > 0 {
-                    badge(ui, &pal, r.rect, count);
-                }
-                if r.secondary_clicked() {
-                    self.add_pin(PinAction::AdBlock, r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
-                }
-                if r.clicked() {
-                    self.settings.adblock = !self.settings.adblock;
-                    luzzu::set_adblock(self.settings.adblock);
-                    self.save();
-                }
-                let r = icon_button(ui, &pal, Icon::Clock, true, false).on_hover_text("History (right-click to pin)");
-                if r.secondary_clicked() {
-                    self.add_pin(PinAction::History, r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
-                }
-                if r.clicked() {
-                    self.toggle_popup(Popup::History, r.rect);
-                }
-                let comfort_on = self.settings.comfort_active();
-                let r = icon_button(ui, &pal, Icon::Sun, true, comfort_on)
-                    .on_hover_text("Comfort light (right-click to pin)");
-                if r.secondary_clicked() {
-                    self.add_pin(PinAction::Ring(8), r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
-                }
-                if r.clicked() {
-                    self.toggle_popup(Popup::Comfort, r.rect);
+                if !narrow {
+                    self.bar_buttons(ui, &pal, window, room);
                 }
                 ui.add_space(6.0);
 
@@ -874,7 +820,92 @@ impl LuzzuUi {
                 }
             });
         });
+        if narrow {
+            ui.add_space(2.0);
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), 46.0),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.add_space(4.0);
+                    let room = ui.available_width();
+                    self.bar_buttons(ui, &pal, window, room);
+                },
+            );
+        }
         ui.add_space(6.0);
+    }
+
+    /// Memory, music, engine, shield, history and comfort light, right to left:
+    /// beside the address, or on their own line when the window is narrow.
+    fn bar_buttons(&mut self, ui: &mut Ui, pal: &Palette, window: &ServoShellWindow, room: f32) {
+        if self.settings.show_stats && room > 400.0 {
+            if room > 1060.0 {
+                stat_chip(ui, pal, "Speed", &self.stats.speed_text(), None);
+            }
+            let frac = (self.stats.memory_mb / 2048.0).clamp(0.02, 1.0) as f32;
+            let r = stat_chip(ui, pal, "Memory", &self.stats.memory_text(), Some(frac))
+                .on_hover_text("Click to see what each engine uses");
+            if r.clicked() {
+                self.toggle_popup(Popup::Usage, r.rect);
+            }
+        }
+        if let Some(t) = self.np.current.clone() {
+            let art = self.np.art(ui.ctx());
+            let r = now_playing_pill(ui, pal, &t, art.as_ref(), room < 1180.0).on_hover_text(
+                format!("{}\n{}\nClick for controls", t.title, t.artist),
+            );
+            if r.clicked() {
+                self.toggle_popup(Popup::NowPlaying, r.rect);
+            }
+        }
+        {
+            let on_edge = self.active_edge(window).is_some();
+            let chip_logo = if on_edge { crate::desktop::proglogos::edge(ui.ctx()) } else { Some(self.logo(ui.ctx())) };
+            let r = engine_chip(ui, pal, if on_edge { "Edge" } else { "Servo" }, on_edge, chip_logo)
+                .on_hover_text("Engine for this tab: click to choose");
+            if r.clicked() {
+                self.toggle_popup(Popup::Engines, r.rect);
+            }
+        }
+        let page = window
+            .active_webview()
+            .and_then(|w| w.url())
+            .map(|u| u.to_string())
+            .unwrap_or_default();
+        let count = luzzu::blocked_count(&page);
+        let r = icon_button(ui, pal, Icon::Shield, true, self.settings.adblock)
+            .on_hover_text(if self.settings.adblock {
+                format!("Ad blocker on: {count} blocked on this page")
+            } else {
+                "Ad blocker off".to_owned()
+            });
+        if self.settings.adblock && count > 0 {
+            badge(ui, pal, r.rect, count);
+        }
+        if r.secondary_clicked() {
+            self.add_pin(PinAction::AdBlock, r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
+        }
+        if r.clicked() {
+            self.settings.adblock = !self.settings.adblock;
+            luzzu::set_adblock(self.settings.adblock);
+            self.save();
+        }
+        let r = icon_button(ui, pal, Icon::Clock, true, false).on_hover_text("History (right-click to pin)");
+        if r.secondary_clicked() {
+            self.add_pin(PinAction::History, r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
+        }
+        if r.clicked() {
+            self.toggle_popup(Popup::History, r.rect);
+        }
+        let comfort_on = self.settings.comfort_active();
+        let r = icon_button(ui, pal, Icon::Sun, true, comfort_on)
+            .on_hover_text("Comfort light (right-click to pin)");
+        if r.secondary_clicked() {
+            self.add_pin(PinAction::Ring(8), r.rect.center() + vec2(0.0, 90.0), ui.ctx().content_rect());
+        }
+        if r.clicked() {
+            self.toggle_popup(Popup::Comfort, r.rect);
+        }
     }
 
     fn toggle_popup(&mut self, which: Popup, anchor: Rect) {
@@ -972,6 +1003,13 @@ impl LuzzuUi {
                 } else {
                     Rect::from_min_max(r.min, pos2(r.max.x, r.max.y - 56.0))
                 };
+                #[cfg(not(windows))]
+                if Some(*id) == active {
+                    // Painted like the rest of Luzzu, so menus simply open on top of it.
+                    v.paint(ui, pic);
+                    self.overlay_rects.push(pic);
+                }
+                #[cfg(windows)]
                 v.place(
                     (pic.left() * ppp).round() as i32,
                     (pic.top() * ppp).round() as i32,
@@ -1963,7 +2001,7 @@ impl LuzzuUi {
             return;
         }
         let Some(wv) = window.active_webview() else { return };
-        if !crate::desktop::vlc::available() || self.hwnd == 0 {
+        if !crate::desktop::vlc::available() || (cfg!(windows) && self.hwnd == 0) {
             if crate::desktop::externals::open("vlc", stream) {
                 self.say("Opened in VLC");
             }
@@ -1989,6 +2027,7 @@ impl LuzzuUi {
 
     /// Start (or restart) the waiting VLC player; retry once if the stream refuses.
     fn vlc_upkeep(&mut self, ctx: &egui::Context) {
+        self.vlcs.values_mut().for_each(|v| v.upkeep());
         // A player that failed, or hangs while opening, gets a fresh link from the page.
         let stuck: Vec<WebViewId> = self
             .vlcs
@@ -2061,22 +2100,27 @@ impl LuzzuUi {
             .map(|v| (v.paused(), v.volume, v.status()))
             .unwrap_or((false, 100, ""));
         ctx.request_repaint_after(Duration::from_secs(1));
+        // Beside other windows Luzzu can be narrow: keep every button in reach.
+        let small = bar.width() < 780.0;
         egui::Area::new(egui::Id::new("luzzu_vlc_bar"))
             .order(Order::Foreground)
             .fixed_pos(bar.min)
             .show(ctx, |ui| {
                 ui.painter().rect_filled(bar, 0.0, pal.bg);
+                ui.set_max_size(bar.size());
                 ui.set_min_size(bar.size());
                 ui.horizontal_centered(|ui| {
                     ui.add_space(14.0);
                     ui.label(egui::RichText::new("VLC").font(FontId::proportional(15.0)).strong().color(pal.accent));
-                    ui.label(egui::RichText::new(status).font(FontId::proportional(13.0)).color(pal.text_dim));
+                    if !small {
+                        ui.label(egui::RichText::new(status).font(FontId::proportional(13.0)).color(pal.text_dim));
+                    }
                     ui.add_space(10.0);
                     if segment(ui, pal, if paused { "Play" } else { "Pause" }, false).clicked() {
                         action = 1;
                     }
                     ui.add_space(10.0);
-                    ui.label(body_text(&format!("Volume {volume}%"), pal));
+                    ui.label(body_text(&if small { format!("{volume}%") } else { format!("Volume {volume}%") }, pal));
                     if segment(ui, pal, "−", false).clicked() {
                         action = 2;
                     }
@@ -2089,7 +2133,7 @@ impl LuzzuUi {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(14.0);
-                        if segment(ui, pal, "Back to the page", false).clicked() {
+                        if segment(ui, pal, if small { "Back" } else { "Back to the page" }, false).clicked() {
                             action = 5;
                         }
                     });
@@ -4451,10 +4495,11 @@ fn tab_pill(
     window: &ServoShellWindow,
     webview: WebView,
     fav: Option<egui::load::SizedTexture>,
+    width: f32,
 ) {
     let label = tab_label(&webview);
     let active = window.active_webview().map(|w| w.id()) == Some(webview.id());
-    let (rect, r) = ui.allocate_exact_size(vec2(210.0, 38.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 38.0), Sense::click());
     let fill = if active {
         pal.pill_hover
     } else if r.hovered() {
@@ -4474,7 +4519,7 @@ fn tab_pill(
     ui.painter().text(
         rect.left_center() + vec2(38.0, 0.0),
         Align2::LEFT_CENTER,
-        truncate(&label, 18),
+        truncate(&label, ((width - 74.0) / 7.6) as usize),
         FontId::proportional(15.0),
         pal.text,
     );

@@ -126,7 +126,8 @@ The first time you use the mic, Luzzu downloads Whisper's speech model (about 15
 
 - There is no Edge engine. YouTube, Netflix and some other sites do not work well yet: click the
   engine button to open them with another browser you have.
-- Streams open in VLC's own window, not inside Luzzu.
+- Live TV and radio streams play inside Luzzu when VLC is installed. On Arch and Omarchy, VLC needs two
+  add-ons for live TV: `sudo pacman -S vlc-plugin-ffmpeg vlc-plugin-dvb` (the installer offers this).
 - Reading aloud needs `espeak-ng`. Saving an AI key needs `secret-tool` (libsecret).
 
 ## Build from source
