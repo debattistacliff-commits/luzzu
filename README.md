@@ -6,6 +6,8 @@
 
 <p align="center">A small, friendly web browser for Windows and Linux, made in Malta and built on <a href="https://servo.org">Servo</a>.</p>
 
+<p align="center"><b>Download:</b> <a href="https://github.com/debattistacliff-commits/luzzu/releases/latest/download/Luzzu-windows.zip"><b>Windows</b></a> &nbsp;|&nbsp; <a href="https://github.com/debattistacliff-commits/luzzu/releases/latest/download/Luzzu-linux-x86_64.tar.gz"><b>Linux</b></a></p>
+
 <p align="center">
   <img src="docs/images/newtab-valletta.png" width="780" alt="Luzzu new tab with the Valletta Lights theme">
 </p>
